@@ -48,6 +48,6 @@ export default function LoadingAnimation({ onFinish }: Props) {
 }
 
 const styles = StyleSheet.create({
-	container: { flex: 1, backgroundColor: "#F2FE76" },
-	fill: { flex: 1 },
+	container: { flex: 1, backgroundColor: "#fff87b" },
+	gif: { width: "100%", height: "100%" },
 });
