@@ -15,10 +15,10 @@ export default function LoadingAnimation({ onFinish }: Props) {
 			// GIF fades in
 			Animated.timing(gifOpacity, {
 				toValue: 1,
-				duration: 500,
+				duration: -200,
 				useNativeDriver,
 			}),
-			Animated.delay(2100),
+			Animated.delay(2000),
 			// whole screen fades into the app
 			Animated.timing(screenOpacity, {
 				toValue: 0,
@@ -49,5 +49,5 @@ export default function LoadingAnimation({ onFinish }: Props) {
 
 const styles = StyleSheet.create({
 	container: { flex: 1, backgroundColor: "#fff87b" },
-	gif: { width: "100%", height: "100%" },
+	fill: { flex: 1 },
 });
