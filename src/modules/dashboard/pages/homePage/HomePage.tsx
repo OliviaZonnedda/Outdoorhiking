@@ -1,24 +1,124 @@
-import { View, Text } from "react-native";
-import { Link } from "expo-router";
+import { View, Text, Pressable, ScrollView, StyleSheet } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Image } from "expo-image";
+import { router } from "expo-router";
+import { Ionicons } from "@react-native-vector-icons/ionicons";
 
 export default function HomePage() {
 	return (
-		<View
-			style={{
-				flex: 1,
-				justifyContent: "center",
-				alignItems: "center",
-				backgroundColor: "white",
-			}}
-		>
-			<Text style={{ fontSize: 30, color: "black" }}>Outdoorhiking</Text>
-			<Text style={{ fontSize: 30, color: "black" }}>FOLLIE</Text>
-			<Link
-				href="../map"
-				style={{ marginTop: 20, fontSize: 20, color: "blue" }}
+		<SafeAreaView style={styles.screen} edges={["top"]}>
+			<ScrollView
+				contentContainerStyle={styles.content}
+				showsVerticalScrollIndicator={false}
 			>
-				Open map
-			</Link>
-		</View>
+				<Text style={styles.title}>Welkom op{"\n"}Outdoorhiking</Text>
+
+				<Pressable
+					style={styles.button}
+					onPress={() => router.push("/typeRoutes")}
+					accessibilityRole="button"
+					accessibilityLabel="Start je avontuur"
+				>
+					<Text style={styles.buttonText}>Start je avontuur</Text>
+					<View style={styles.buttonCircle}>
+						<Ionicons name="chevron-forward" size={20} color="#000" />
+					</View>
+				</Pressable>
+
+				<View style={styles.card}>
+					<Text style={styles.cardTitle}>Park Den Brandt</Text>
+					<Image
+						source={require("../../components/images/map.png")}
+						style={styles.mapImage}
+						contentFit="cover"
+					/>
+					<Pressable
+						onPress={() => router.push("/map")}
+						accessibilityRole="button"
+						accessibilityLabel="Open de kaart van Park Den Brandt"
+					></Pressable>
+
+					<Text style={styles.heading}>Openingsuren park</Text>
+					<Text style={styles.hours}>24/7</Text>
+
+					<Text style={[styles.heading, styles.headingSpacing]}>
+						Openingsuren Follie bar
+					</Text>
+					<Text style={styles.text}>Zaterdag: 10u tot zonsondergang</Text>
+					<Text style={styles.text}>Zondag: 10u tot zonsondergang</Text>
+				</View>
+			</ScrollView>
+		</SafeAreaView>
 	);
 }
+
+const styles = StyleSheet.create({
+	screen: { flex: 1, backgroundColor: "#fff" },
+	content: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 140 },
+	title: {
+		fontFamily: "Poppins_700Bold_Italic",
+		fontSize: 32,
+		lineHeight: 44,
+		color: "#000",
+	},
+	button: {
+		marginTop: 24,
+		height: 56,
+		borderRadius: 28,
+		backgroundColor: "#000",
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		paddingLeft: 30,
+		paddingRight: 6,
+	},
+	buttonText: {
+		fontFamily: "Poppins_600SemiBold",
+		fontSize: 16,
+		color: "#fff",
+	},
+	buttonCircle: {
+		width: 44,
+		height: 44,
+		borderRadius: 22,
+		backgroundColor: "#fff87b",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	card: {
+		marginTop: 28,
+		backgroundColor: "#fff87b",
+		borderRadius: 36,
+		padding: 16,
+		alignItems: "center",
+	},
+	cardTitle: {
+		fontFamily: "Poppins_600SemiBold",
+		fontSize: 22,
+		color: "#000",
+		marginTop: 4,
+		marginBottom: 14,
+	},
+	mapImage: { width: "100%", aspectRatio: 1.15, borderRadius: 28 },
+	heading: {
+		fontFamily: "Poppins_600SemiBold",
+		fontSize: 18,
+		color: "#000",
+		marginTop: 24,
+		textAlign: "center",
+	},
+	headingSpacing: { marginTop: 28 },
+	hours: {
+		fontFamily: "Poppins_400Regular",
+		fontSize: 20,
+		color: "#000",
+		marginTop: 8,
+	},
+	text: {
+		fontFamily: "Poppins_400Regular",
+		fontSize: 15,
+		color: "#000",
+		textAlign: "center",
+		marginTop: 6,
+	},
+});
