@@ -13,6 +13,11 @@ const EARTH_RADIUS_M = 6_371_000;
 const EXIT_RADIUS_FACTOR = 1.15;
 const EXIT_RADIUS_MARGIN_M = 8;
 
+// NIEUW: metingen slechter dan dit (in meter) worden genegeerd
+const MAX_ACCURACY_M = 30;
+// NIEUW: een "laatst bekende" positie mag niet ouder zijn dan dit (in ms)
+const MAX_LAST_KNOWN_AGE_MS = 30_000;
+
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 
 export function distanceInMeters(from: Coordinates, to: Coordinates): number {
@@ -116,7 +121,11 @@ export function useProximitySoundwork(
 					return;
 				}
 
-				const lastKnown = await Location.getLastKnownPositionAsync();
+				// NIEUW: alleen een recente en redelijk nauwkeurige positie gebruiken
+				const lastKnown = await Location.getLastKnownPositionAsync({
+					maxAge: MAX_LAST_KNOWN_AGE_MS,
+					requiredAccuracy: MAX_ACCURACY_M,
+				});
 				if (!cancelled && lastKnown) {
 					applyPosition({
 						lat: lastKnown.coords.latitude,
@@ -126,11 +135,15 @@ export function useProximitySoundwork(
 
 				subscription = await Location.watchPositionAsync(
 					{
-						accuracy: Location.Accuracy.High,
-						distanceInterval: 10,
-						timeInterval: 5_000,
+						accuracy: Location.Accuracy.Highest, // NIEUW
+						distanceInterval: 2, // NIEUW (was 10)
+						timeInterval: 1_000, // NIEUW (was 5_000)
 					},
 					(update) => {
+						// NIEUW: slechte metingen overslaan
+						const accuracy = update.coords.accuracy;
+						if (accuracy != null && accuracy > MAX_ACCURACY_M) return;
+
 						applyPosition({
 							lat: update.coords.latitude,
 							lng: update.coords.longitude,

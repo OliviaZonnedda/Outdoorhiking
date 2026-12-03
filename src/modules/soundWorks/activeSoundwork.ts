@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { SoundworkMapItem } from "./types";
+import type { SoundworkInRange, SoundworkMapItem } from "./types";
 
 /**
  * Tiny app-wide store for the soundwork sheet.
@@ -25,6 +25,11 @@ export type SoundworkSheetState = {
 	 * GPS updates are ignored until it closes, so an out-of-range pin stays open.
 	 */
 	manual: boolean;
+	/**
+	 * Distance from the hiker to `active` in meters, refreshed on every GPS fix.
+	 * Null when the hiker opened the card by hand, so there is no live distance.
+	 */
+	distanceM: number | null;
 };
 
 const EMPTY: SoundworkSheetState = {
@@ -32,6 +37,7 @@ const EMPTY: SoundworkSheetState = {
 	displayed: null,
 	dismissedId: null,
 	manual: false,
+	distanceM: null,
 };
 
 let state: SoundworkSheetState = EMPTY;
@@ -72,7 +78,7 @@ export function useActiveSoundwork(): SoundworkMapItem | null {
  * - Staying in the same radius is a no-op, so GPS updates don't restart audio.
  * - Walking out of everything re-arms soundworks the hiker closed by hand.
  */
-export function setInRangeSoundwork(next: SoundworkMapItem | null) {
+export function setInRangeSoundwork(next: SoundworkInRange | null) {
 	// A hand-opened sheet wins over proximity until the hiker closes it.
 	if (state.manual) return;
 
@@ -83,16 +89,27 @@ export function setInRangeSoundwork(next: SoundworkMapItem | null) {
 			displayed: state.displayed,
 			dismissedId: null,
 			manual: false,
+			distanceM: null,
 		});
 		return;
 	}
 
-	// Same soundwork as before: keep playback and the sheet untouched.
-	if (state.active?.id === next.id) return;
+	// Still the same soundwork: keep playback running, only track the distance.
+	if (state.active?.id === next.id) {
+		if (state.distanceM === next.distance_m) return;
+		emit({ ...state, distanceM: next.distance_m });
+		return;
+	}
 	// The hiker closed this one and hasn't left it yet.
 	if (state.dismissedId === next.id) return;
 
-	emit({ active: next, displayed: next, dismissedId: null, manual: false });
+	emit({
+		active: next,
+		displayed: next,
+		dismissedId: null,
+		manual: false,
+		distanceM: next.distance_m,
+	});
 }
 
 /**
@@ -108,6 +125,7 @@ export function openSoundwork(soundwork: SoundworkMapItem) {
 		displayed: soundwork,
 		dismissedId: null,
 		manual: true,
+		distanceM: null,
 	});
 }
 
@@ -119,6 +137,7 @@ export function dismissActiveSoundwork() {
 		displayed: state.active,
 		dismissedId: state.active.id,
 		manual: false,
+		distanceM: null,
 	});
 }
 
@@ -130,5 +149,6 @@ export function resetActiveSoundwork() {
 		displayed: state.displayed,
 		dismissedId: null,
 		manual: false,
+		distanceM: null,
 	});
 }

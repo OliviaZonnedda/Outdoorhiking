@@ -48,6 +48,7 @@
 		"reset-project": "node ./scripts/reset-project.js",
 		"android": "expo run:android",
 		"gsm": "expo run:android --device 320083e55214c56f",
+		"cheryl": "expo run:android --device RFCY90Y3H8R",
 		"ios": "expo run:ios",
 		"web": "expo start --web",
 		"lint": "expo lint"

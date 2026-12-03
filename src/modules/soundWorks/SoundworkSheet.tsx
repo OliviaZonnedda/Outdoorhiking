@@ -1,4 +1,5 @@
 import {
+	type AudioPlayer,
 	setAudioModeAsync,
 	useAudioPlayer,
 	useAudioPlayerStatus,
@@ -23,6 +24,32 @@ import type { SoundworkMapItem } from "./types";
 /** How much of the screen the sheet covers when open. */
 const SHEET_HEIGHT_RATIO = 0.62;
 const SKIP_SECONDS = 15;
+/** Volume right at the edge of the radius, so walking in is audible straight away. */
+const EDGE_VOLUME = 0.15;
+/**
+ * How long the volume takes to reach a new level, however far the hiker moved
+ * since the last GPS fix. A fixed fade, much like an animated opacity.
+ */
+const VOLUME_FADE_MS = 800;
+
+/**
+ * Volume for a hiker `distance` meters from the soundwork: quiet at the edge of
+ * its radius and full in the center, so the sound guides you as you walk in.
+ */
+function volumeForDistance(distance: number | null, radius: number): number {
+	// Hand-opened from a pin: no live distance, so play at full volume.
+	if (distance === null) return 1;
+	const closeness = Math.min(
+		1,
+		Math.max(0, 1 - distance / Math.max(radius, 1)),
+	);
+	return EDGE_VOLUME + (1 - EDGE_VOLUME) * closeness;
+}
+
+/** expo-audio only exposes the volume as a setter, so keep the write in one place. */
+function setPlayerVolume(player: AudioPlayer, volume: number) {
+	player.volume = volume;
+}
 
 function formatTime(totalSeconds: number): string {
 	const safe =
@@ -38,6 +65,8 @@ type SoundworkSheetProps = {
 	active: SoundworkMapItem | null;
 	/** Last soundwork shown, so the card can slide out still showing its content. */
 	displayed: SoundworkMapItem | null;
+	/** Live distance to the active soundwork in meters; null when opened by hand. */
+	distanceM: number | null;
 };
 
 /**
@@ -48,6 +77,7 @@ type SoundworkSheetProps = {
 export default function SoundworkSheet({
 	active,
 	displayed,
+	distanceM,
 }: SoundworkSheetProps) {
 	const { height: windowHeight } = useWindowDimensions();
 	const insets = useSafeAreaInsets();
@@ -86,30 +116,77 @@ export default function SoundworkSheet({
 		}).start();
 	}, [active, sheetHeight, translateY]);
 
-	// Load and auto-play the mp3; pause as soon as the hiker leaves the radius.
+	// Load and auto-play the mp3; fade out and stop once the hiker leaves the radius.
 	const activeId = active?.id;
 	const audioUrl = active?.audio_url;
+
+	const volumeTarget = active
+		? volumeForDistance(distanceM, active.radius_m)
+		: 0;
+
+	// The player's volume follows an animated value, like an opacity fade: every
+	// change glides over VOLUME_FADE_MS, no matter how big the jump was.
+	const [volumeFade] = useState(() => new Animated.Value(0));
+
+	useEffect(() => {
+		const listener = volumeFade.addListener(({ value }) => {
+			setPlayerVolume(player, Math.min(1, Math.max(0, value)));
+		});
+
+		return () => volumeFade.removeListener(listener);
+	}, [volumeFade, player]);
 
 	useEffect(() => {
 		if (!activeId || !audioUrl) return;
 
 		autoplayPending.current = true;
 		player.replace({ uri: audioUrl });
+		// Start from silence and fade up, so walking in never starts mid-volume.
+		volumeFade.setValue(0);
+
 		try {
 			player.play();
 		} catch {
 			// Some platforms only start once loaded; the isLoaded effect retries.
 		}
+	}, [activeId, audioUrl, player, volumeFade]);
 
+	// Fade towards the distance-based target. Re-runs when the target moves or a
+	// new soundwork loads, always from wherever the volume currently is.
+	useEffect(() => {
+		Animated.timing(volumeFade, {
+			toValue: volumeTarget,
+			duration: VOLUME_FADE_MS,
+			easing: Easing.inOut(Easing.quad),
+			useNativeDriver: false,
+		}).start();
+	}, [volumeTarget, activeId, volumeFade]);
+
+	// Left the radius: let the fade reach silence first, then stop the audio.
+	useEffect(() => {
+		if (activeId) return;
+
+		const timer = setTimeout(() => {
+			try {
+				player.pause();
+			} catch {
+				// Already released — nothing to stop.
+			}
+		}, VOLUME_FADE_MS + 100);
+
+		return () => clearTimeout(timer);
+	}, [activeId, player]);
+
+	// Stop playback if the map screen itself goes away.
+	useEffect(() => {
 		return () => {
-			autoplayPending.current = false;
 			try {
 				player.pause();
 			} catch {
 				// Already released — nothing to stop.
 			}
 		};
-	}, [activeId, audioUrl, player]);
+	}, [player]);
 
 	// Retry the autoplay once the source has actually loaded.
 	useEffect(() => {
@@ -290,7 +367,7 @@ const styles = StyleSheet.create({
 		left: 0,
 		right: 0,
 		bottom: 0,
-		backgroundColor: "#fff87b",
+		backgroundColor: "#E8FB6A",
 		borderTopLeftRadius: 32,
 		borderTopRightRadius: 32,
 		paddingHorizontal: 24,

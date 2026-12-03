@@ -1,4 +1,10 @@
-import { Camera, Map, Marker } from "@maplibre/maplibre-react-native";
+import {
+	Camera,
+	Map,
+	Marker,
+	NativeUserLocation, // replaces UserLocation
+} from "@maplibre/maplibre-react-native";
+import * as Location from "expo-location"; // NIEUW
 import { useEffect, useState } from "react";
 import {
 	ActivityIndicator,
@@ -26,6 +32,8 @@ export default function MapPage() {
 	const [soundworks, setSoundworks] = useState<SoundworkMapItem[]>([]);
 	const [mapStyle, setMapStyle] = useState<MapStyle | null>(null);
 	const [error, setError] = useState("");
+	const [hasPermission, setHasPermission] = useState(false); // NIEUW
+	const [following, setFollowing] = useState(false); // NIEUW
 
 	const {
 		inRange,
@@ -37,6 +45,15 @@ export default function MapPage() {
 
 	useEffect(() => {
 		loadMapStyle().then(setMapStyle);
+	}, []);
+
+	// NIEUW: toestemming voor het locatiepunt op de kaart
+	useEffect(() => {
+		(async () => {
+			const { status: permission } =
+				await Location.requestForegroundPermissionsAsync();
+			setHasPermission(permission === "granted");
+		})();
 	}, []);
 
 	useEffect(() => {
@@ -68,7 +85,11 @@ export default function MapPage() {
 						center: [4.405312969674075, 51.18288775122403],
 						zoom: 14,
 					}}
+					trackUserLocation={following ? "default" : undefined} // NIEUW
 				/>
+
+				{/* NIEUW: jouw locatie op de kaart */}
+				{hasPermission && <NativeUserLocation />}
 
 				{soundworks.map((sw) => {
 					const isActive = sw.id === activeId;
@@ -107,7 +128,25 @@ export default function MapPage() {
 				</Text>
 			)}
 
-			<SoundworkSheet active={sheet.active} displayed={sheet.displayed} />
+			{/* NIEUW: knop om je locatie te volgen */}
+			{hasPermission && (
+				<Pressable
+					style={styles.locationButton}
+					onPress={() => setFollowing((value) => !value)}
+					accessibilityRole="button"
+					accessibilityLabel="Toon mijn locatie"
+				>
+					<Text style={styles.locationButtonText}>
+						{following ? "Stop volgen" : "Mijn locatie"}
+					</Text>
+				</Pressable>
+			)}
+
+			<SoundworkSheet
+				active={sheet.active}
+				displayed={sheet.displayed}
+				distanceM={sheet.distanceM}
+			/>
 		</View>
 	);
 }
@@ -132,7 +171,7 @@ const styles = StyleSheet.create({
 	},
 	pinPressed: { opacity: 0.75 },
 	pinText: { color: "white", fontWeight: "600" },
-	pinTextActive: { color: "#fff87b" },
+	pinTextActive: { color: "#E8FB6A" },
 	hint: {
 		position: "absolute",
 		top: 60,
@@ -145,4 +184,15 @@ const styles = StyleSheet.create({
 		color: "#111111",
 		boxShadow: "0px 2px 6px rgba(0, 0, 0, 0.18)",
 	},
+	// NIEUW
+	locationButton: {
+		position: "absolute",
+		right: 20,
+		bottom: 110,
+		backgroundColor: "#FFF36D",
+		borderRadius: 24,
+		paddingHorizontal: 16,
+		paddingVertical: 12,
+	},
+	locationButtonText: { fontFamily: "Poppins_600SemiBold", color: "#000" },
 });
