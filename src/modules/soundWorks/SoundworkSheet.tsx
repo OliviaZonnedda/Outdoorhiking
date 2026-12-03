@@ -26,11 +26,11 @@ const SHEET_HEIGHT_RATIO = 0.62;
 const SKIP_SECONDS = 15;
 /** Volume right at the edge of the radius, so walking in is audible straight away. */
 const EDGE_VOLUME = 0.15;
-/**
- * How long the volume takes to reach a new level, however far the hiker moved
- * since the last GPS fix. A fixed fade, much like an animated opacity.
- */
-const VOLUME_FADE_MS = 800;
+/** Forced fade length for every volume change: walking in, walking out, steps. */
+const FADE_MS = 800;
+/** Shorter fade on the way out when one soundwork is swapped for another. */
+const FADE_SWAP_MS = 300;
+const FADE_STEP_MS = 40;
 
 /**
  * Volume for a hiker `distance` meters from the soundwork: quiet at the edge of
@@ -49,6 +49,71 @@ function volumeForDistance(distance: number | null, radius: number): number {
 /** expo-audio only exposes the volume as a setter, so keep the write in one place. */
 function setPlayerVolume(player: AudioPlayer, volume: number) {
 	player.volume = volume;
+}
+
+type VolumeFade = {
+	timer: ReturnType<typeof setInterval> | null;
+	/** Current volume, so the next fade starts from what is actually audible. */
+	volume: number;
+	/** Bumped whenever a fade is replaced, so a cancelled fade can never finish. */
+	token: number;
+};
+
+function stopFade(fade: VolumeFade) {
+	if (fade.timer !== null) {
+		clearInterval(fade.timer);
+		fade.timer = null;
+	}
+	fade.token += 1;
+}
+
+function easeInOut(progress: number): number {
+	return progress < 0.5
+		? 2 * progress * progress
+		: 1 - (-2 * progress + 2) ** 2 / 2;
+}
+
+/**
+ * Forced volume fade: always glides to `to` over `durationMs` and only then runs
+ * `onDone`. A location jump just re-aims a fade that is already running, so the
+ * sound ramps in and out rather than cutting.
+ */
+function fadeVolume(
+	player: AudioPlayer,
+	fade: VolumeFade,
+	to: number,
+	durationMs: number,
+	onDone?: () => void,
+) {
+	stopFade(fade);
+
+	const from = fade.volume;
+	const target = Math.min(1, Math.max(0, to));
+	const token = fade.token;
+
+	if (Math.abs(target - from) < 0.01) {
+		fade.volume = target;
+		setPlayerVolume(player, target);
+		onDone?.();
+		return;
+	}
+
+	const steps = Math.max(1, Math.round(durationMs / FADE_STEP_MS));
+	let step = 0;
+
+	fade.timer = setInterval(() => {
+		if (fade.token !== token) return;
+
+		step += 1;
+		const progress = Math.min(1, step / steps);
+		fade.volume = from + (target - from) * easeInOut(progress);
+		setPlayerVolume(player, fade.volume);
+
+		if (progress >= 1) {
+			stopFade(fade);
+			onDone?.();
+		}
+	}, FADE_STEP_MS);
 }
 
 function formatTime(totalSeconds: number): string {
@@ -124,62 +189,73 @@ export default function SoundworkSheet({
 		? volumeForDistance(distanceM, active.radius_m)
 		: 0;
 
-	// The player's volume follows an animated value, like an opacity fade: every
-	// change glides over VOLUME_FADE_MS, no matter how big the jump was.
-	const [volumeFade] = useState(() => new Animated.Value(0));
+	// Forced volume fades. Every branch below ramps the volume instead of setting
+	// it, so a jump in the GPS signal can never cut the sound off mid-note.
+	const fade = useRef<VolumeFade>({ timer: null, volume: 0, token: 0 });
+	const loadedUrl = useRef<string | null>(null);
+	const pausedForExit = useRef(false);
+	const switchingTo = useRef<string | null>(null);
 
 	useEffect(() => {
-		const listener = volumeFade.addListener(({ value }) => {
-			setPlayerVolume(player, Math.min(1, Math.max(0, value)));
-		});
+		const trackUrl = activeId && audioUrl ? audioUrl : null;
 
-		return () => volumeFade.removeListener(listener);
-	}, [volumeFade, player]);
-
-	useEffect(() => {
-		if (!activeId || !audioUrl) return;
-
-		autoplayPending.current = true;
-		player.replace({ uri: audioUrl });
-		// Start from silence and fade up, so walking in never starts mid-volume.
-		volumeFade.setValue(0);
-
-		try {
-			player.play();
-		} catch {
-			// Some platforms only start once loaded; the isLoaded effect retries.
+		// Nothing active: fade out first, and only stop once it is silent.
+		if (!trackUrl) {
+			switchingTo.current = null;
+			fadeVolume(player, fade.current, 0, FADE_MS, () => {
+				pausedForExit.current = true;
+				try {
+					player.pause();
+				} catch {
+					// Already released — nothing to stop.
+				}
+			});
+			return;
 		}
-	}, [activeId, audioUrl, player, volumeFade]);
 
-	// Fade towards the distance-based target. Re-runs when the target moves or a
-	// new soundwork loads, always from wherever the volume currently is.
-	useEffect(() => {
-		Animated.timing(volumeFade, {
-			toValue: volumeTarget,
-			duration: VOLUME_FADE_MS,
-			easing: Easing.inOut(Easing.quad),
-			useNativeDriver: false,
-		}).start();
-	}, [volumeTarget, activeId, volumeFade]);
-
-	// Left the radius: let the fade reach silence first, then stop the audio.
-	useEffect(() => {
-		if (activeId) return;
-
-		const timer = setTimeout(() => {
-			try {
-				player.pause();
-			} catch {
-				// Already released — nothing to stop.
+		// Same track: resume it if the exit silenced it, then follow the distance.
+		if (loadedUrl.current === trackUrl) {
+			if (pausedForExit.current) {
+				pausedForExit.current = false;
+				autoplayPending.current = false;
+				try {
+					player.play();
+				} catch {
+					// Some platforms only start once loaded.
+				}
 			}
-		}, VOLUME_FADE_MS + 100);
+			switchingTo.current = null;
+			fadeVolume(player, fade.current, volumeTarget, FADE_MS);
+			return;
+		}
 
-		return () => clearTimeout(timer);
-	}, [activeId, player]);
+		// A different track: fade the old one down before swapping, then fade in.
+		if (switchingTo.current === trackUrl) return;
+		switchingTo.current = trackUrl;
 
-	// Stop playback if the map screen itself goes away.
+		fadeVolume(player, fade.current, 0, FADE_SWAP_MS, () => {
+			switchingTo.current = null;
+			loadedUrl.current = trackUrl;
+			fade.current.volume = 0;
+			setPlayerVolume(player, 0);
+			player.replace({ uri: trackUrl });
+			pausedForExit.current = false;
+			autoplayPending.current = true;
+			try {
+				player.play();
+			} catch {
+				// Some platforms only start once loaded; the isLoaded effect retries.
+			}
+			fadeVolume(player, fade.current, volumeTarget, FADE_MS);
+		});
+	}, [activeId, audioUrl, volumeTarget, player]);
+
+	// Stop playback (and any running fade) if the map screen itself goes away.
 	useEffect(() => {
+		const fadeState = fade.current;
+
 		return () => {
+			stopFade(fadeState);
 			try {
 				player.pause();
 			} catch {
