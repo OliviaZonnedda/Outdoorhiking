@@ -1,22 +1,39 @@
 import { Camera, Map, Marker } from "@maplibre/maplibre-react-native";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import {
+	ActivityIndicator,
+	Pressable,
+	StyleSheet,
+	Text,
+	View,
+} from "react-native";
+import SoundworkSheet from "@/modules/soundWorks/SoundworkSheet";
+import {
+	openSoundwork,
+	useSoundworkSheet,
+} from "@/modules/soundWorks/activeSoundwork";
+import type { SoundworkMapItem } from "@/modules/soundWorks/types";
+import { useProximitySoundwork } from "@/modules/soundWorks/useProximitySoundwork";
 import { supabase } from "../../../../../supabase";
 import type { MapStyle } from "./mapStyle";
 import { loadMapStyle } from "./mapStyle";
 
-type SoundworkPin = {
-	id: string;
-	title: string;
-	sound_number: number;
-	lat: number;
-	lng: number;
-};
+/** Everything the map + proximity sheet need from the soundworks table. */
+const SOUNDWORK_COLUMNS =
+	"id, sound_number, title, artist, description, audio_url, image_url, duration_s, lat, lng, radius_m";
 
 export default function MapPage() {
-	const [soundworks, setSoundworks] = useState<SoundworkPin[]>([]);
+	const [soundworks, setSoundworks] = useState<SoundworkMapItem[]>([]);
 	const [mapStyle, setMapStyle] = useState<MapStyle | null>(null);
 	const [error, setError] = useState("");
+
+	const {
+		inRange,
+		status,
+		error: locationError,
+	} = useProximitySoundwork(soundworks);
+	const sheet = useSoundworkSheet();
+	const activeId = sheet.active?.id ?? inRange?.id ?? null;
 
 	useEffect(() => {
 		loadMapStyle().then(setMapStyle);
@@ -25,15 +42,18 @@ export default function MapPage() {
 	useEffect(() => {
 		supabase
 			.from("soundworks")
-			.select("id, title, sound_number, lat, lng")
+			.select(SOUNDWORK_COLUMNS)
 			.order("sound_number")
 			.then(({ data, error }) => {
 				if (error) setError(error.message);
-				else setSoundworks(data as SoundworkPin[]);
+				else setSoundworks(data as SoundworkMapItem[]);
 			});
 	}, []);
 
 	if (!mapStyle) return <ActivityIndicator style={styles.container} />;
+
+	const banner =
+		status === "denied" || status === "error" ? locationError : error;
 
 	return (
 		<View style={styles.container}>
@@ -50,16 +70,44 @@ export default function MapPage() {
 					}}
 				/>
 
-				{soundworks.map((sw) => (
-					<Marker key={sw.id} lngLat={[sw.lng, sw.lat]}>
-						<View style={styles.pin}>
-							<Text style={styles.pinText}>{sw.sound_number}</Text>
-						</View>
-					</Marker>
-				))}
+				{soundworks.map((sw) => {
+					const isActive = sw.id === activeId;
+
+					return (
+						<Marker
+							key={sw.id}
+							lngLat={[sw.lng, sw.lat]}
+							onPress={() => openSoundwork(sw)}
+						>
+							<Pressable
+								onPress={() => openSoundwork(sw)}
+								hitSlop={8}
+								accessibilityRole="button"
+								accessibilityLabel={`Open soundwork ${sw.sound_number}: ${sw.title}`}
+								style={({ pressed }) => [
+									styles.pin,
+									isActive && styles.pinActive,
+									pressed && styles.pinPressed,
+								]}
+							>
+								<Text
+									style={[styles.pinText, isActive && styles.pinTextActive]}
+								>
+									{sw.sound_number}
+								</Text>
+							</Pressable>
+						</Marker>
+					);
+				})}
 			</Map>
 
-			{error !== "" && <Text style={styles.error}>{error}</Text>}
+			{banner !== "" && (
+				<Text style={styles.hint} pointerEvents="none">
+					{banner}
+				</Text>
+			)}
+
+			<SoundworkSheet active={sheet.active} displayed={sheet.displayed} />
 		</View>
 	);
 }
@@ -78,13 +126,23 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		justifyContent: "center",
 	},
+	pinActive: {
+		backgroundColor: "#111111",
+		transform: [{ scale: 1.15 }],
+	},
+	pinPressed: { opacity: 0.75 },
 	pinText: { color: "white", fontWeight: "600" },
-	error: {
+	pinTextActive: { color: "#fff87b" },
+	hint: {
 		position: "absolute",
 		top: 60,
 		alignSelf: "center",
-		padding: 8,
+		maxWidth: "90%",
+		paddingVertical: 8,
+		paddingHorizontal: 14,
+		borderRadius: 10,
 		backgroundColor: "white",
-		color: "#ffffff",
+		color: "#111111",
+		boxShadow: "0px 2px 6px rgba(0, 0, 0, 0.18)",
 	},
 });
