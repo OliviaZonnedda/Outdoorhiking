@@ -13,6 +13,7 @@ import {
 	useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { setActiveTrack } from "@/modules/tracks/activeTrack";
+import { startTrackSession } from "@/modules/tracks/trackSession";
 import { TRACK_COLUMNS } from "@/modules/tracks/types";
 import type { Track, TrackCategory } from "@/modules/tracks/types";
 import { supabase } from "../../../../../supabase";
@@ -146,6 +147,7 @@ export default function RoutesPage() {
 					onPress={() => {
 						if (!selectedTrack) return;
 						setActiveTrack(selectedTrack);
+						startTrackSession(selectedTrack);
 						router.push("/map");
 					}}
 					accessibilityRole="button"

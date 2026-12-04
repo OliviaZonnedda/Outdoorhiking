@@ -1,0 +1,266 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { supabase } from "../../../supabase";
+import type { Track } from "./types";
+
+/**
+ * The walk the hiker is doing right now.
+ *
+ * A session only exists when a premade track was picked on the routes page, so
+ * roaming the map without a track keeps the plain map. It starts as soon as the
+ * map opens for that track, can be paused (stop) and resumed, and is finished
+ * either when every soundwork of the track has been heard or when the hiker
+ * ends it by hand. Finishing writes the session and the soundworks they heard
+ * to Supabase, which is what a mix is later built from.
+ *
+ * Kept in a module store for the same reason as the active track: the map, the
+ * navbar and the sheets are separate screens/trees.
+ */
+
+export type TrackSessionStatus = "running" | "paused" | "finished";
+
+export type SeenSoundwork = {
+	id: string;
+	/** Soundwork number as shown on the map pin. */
+	number: number;
+	title: string;
+};
+
+export type TrackSession = {
+	id: string;
+	track: Track;
+	status: TrackSessionStatus;
+	/** Soundworks of this track in walking order; empty until the map fetched them. */
+	trackSoundworkIds: string[];
+	/** When the hiker pressed start (epoch ms). */
+	startedAt: number;
+	/** Walk time before the current running stretch. */
+	elapsedMs: number;
+	/** Start of the current running stretch, or null while paused/finished. */
+	runningSince: number | null;
+	finishedAt: number | null;
+	/** Distance walked during the session, in meters. */
+	distanceM: number;
+	/** Soundworks heard, in the order they were heard. */
+	seen: SeenSoundwork[];
+	saveStatus: "pending" | "saved" | "failed";
+};
+
+let session: TrackSession | null = null;
+const listeners = new Set<() => void>();
+
+function emit(next: TrackSession | null) {
+	session = next;
+	listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void) {
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+}
+
+function getSnapshot() {
+	return session;
+}
+
+/** The walk in progress (or the one that just finished), or null. */
+export function useTrackSession(): TrackSession | null {
+	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+/**
+ * Walk time in milliseconds, ticking once a second while running.
+ * Total time for a paused or finished session.
+ */
+export function useSessionElapsedMs(): number {
+	const current = useTrackSession();
+	const runningSince = current?.runningSince ?? null;
+	const [now, setNow] = useState(() => Date.now());
+
+	useEffect(() => {
+		if (runningSince === null) return;
+
+		const timer = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(timer);
+	}, [runningSince]);
+
+	if (!current) return 0;
+	if (runningSince === null) return current.elapsedMs;
+	return current.elapsedMs + Math.max(0, now - runningSince);
+}
+
+function newSessionId() {
+	return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function sameIds(first: string[], second: string[]) {
+	return (
+		first.length === second.length &&
+		first.every((id, index) => id === second[index])
+	);
+}
+
+/**
+ * Start a brand new walk for `track`, replacing whatever came before. Used when
+ * the hiker presses Start on the routes page, so the same track can be walked
+ * again after it was finished.
+ */
+export function startTrackSession(track: Track) {
+	emit({
+		id: newSessionId(),
+		track,
+		status: "running",
+		trackSoundworkIds: [],
+		startedAt: Date.now(),
+		elapsedMs: 0,
+		runningSince: Date.now(),
+		finishedAt: null,
+		distanceM: 0,
+		seen: [],
+		saveStatus: "pending",
+	});
+}
+
+/**
+ * Start the walk for `track`, unless its session is already there. The map can
+ * be left and re-entered (navbar) without restarting the clock, so a running,
+ * paused or just-finished session is left alone.
+ */
+export function ensureTrackSession(track: Track) {
+	if (session && session.track.id === track.id) return;
+
+	startTrackSession(track);
+}
+
+/** Tell the session which soundworks make up the track, once the map has them. */
+export function setSessionTrackSoundworks(trackId: string, ids: string[]) {
+	if (!session || session.track.id !== trackId) return;
+	if (sameIds(session.trackSoundworkIds, ids)) return;
+
+	emit({ ...session, trackSoundworkIds: ids });
+}
+
+/** Stop the clock. Audio and progress stay put until the hiker resumes. */
+export function pauseTrackSession() {
+	if (!session || session.status !== "running") return;
+
+	const now = Date.now();
+
+	emit({
+		...session,
+		status: "paused",
+		elapsedMs:
+			session.elapsedMs + Math.max(0, now - (session.runningSince ?? now)),
+		runningSince: null,
+	});
+}
+
+/** Pick the walk back up where it stopped. */
+export function resumeTrackSession() {
+	if (!session || session.status !== "paused") return;
+
+	emit({ ...session, status: "running", runningSince: Date.now() });
+}
+
+/** Add a GPS step to the walked distance; ignored unless the walk is running. */
+export function addSessionDistance(meters: number) {
+	if (!session || session.status !== "running") return;
+	if (!Number.isFinite(meters) || meters <= 0) return;
+
+	emit({ ...session, distanceM: session.distanceM + meters });
+}
+
+/**
+ * Record a soundwork the hiker heard. Only counts while the walk is running, so
+ * pausing really pauses progress.
+ */
+export function markSoundworkSeen(soundwork: SeenSoundwork) {
+	if (!session || session.status !== "running") return;
+	if (session.seen.some((item) => item.id === soundwork.id)) return;
+
+	emit({ ...session, seen: [...session.seen, soundwork] });
+}
+
+/** Finish the walk once every soundwork of the track has been heard. */
+export function finishSessionIfComplete() {
+	const current = session;
+	if (!current || current.status !== "running") return;
+
+	const ids = current.trackSoundworkIds;
+	if (ids.length === 0) return;
+	if (!ids.every((id) => current.seen.some((item) => item.id === id))) return;
+
+	endTrackSession();
+}
+
+/** End the walk by hand (or because the track was completed) and save it. */
+export function endTrackSession() {
+	if (!session || session.status === "finished") return;
+
+	const now = Date.now();
+	const finished: TrackSession = {
+		...session,
+		status: "finished",
+		elapsedMs:
+			session.elapsedMs + Math.max(0, now - (session.runningSince ?? now)),
+		runningSince: null,
+		finishedAt: now,
+		saveStatus: "pending",
+	};
+
+	emit(finished);
+	void saveSession(finished);
+}
+
+/** Try the save again after a failed (e.g. offline) attempt. */
+export function retrySaveSession() {
+	if (!session || session.status !== "finished") return;
+	if (session.saveStatus === "saved") return;
+
+	const retrying: TrackSession = { ...session, saveStatus: "pending" };
+	emit(retrying);
+	void saveSession(retrying);
+}
+
+/** Close the summary and forget the walk. */
+export function dismissFinishedSession() {
+	if (!session || session.status !== "finished") return;
+
+	emit(null);
+}
+
+async function saveSession(finished: TrackSession) {
+	const { error } = await supabase.from("track_sessions").insert({
+		id: finished.id,
+		track_id: finished.track.id,
+		track_name: finished.track.name,
+		started_at: new Date(finished.startedAt).toISOString(),
+		finished_at: new Date(finished.finishedAt ?? Date.now()).toISOString(),
+		duration_s: Math.round(finished.elapsedMs / 1000),
+		distance_m: Math.round(finished.distanceM),
+		soundwork_count: finished.seen.length,
+	});
+
+	let failed = error !== null;
+
+	if (!failed && finished.seen.length > 0) {
+		const { error: seenError } = await supabase
+			.from("track_session_soundworks")
+			.insert(
+				finished.seen.map((item, index) => ({
+					session_id: finished.id,
+					soundwork_id: item.id,
+					soundwork_number: item.number,
+					seen_order: index,
+				})),
+			);
+
+		failed = seenError !== null;
+	}
+
+	// The hiker may have started another walk in the meantime.
+	if (session?.id !== finished.id) return;
+
+	emit({ ...session, saveStatus: failed ? "failed" : "saved" });
+}

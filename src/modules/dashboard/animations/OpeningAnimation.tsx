@@ -7,7 +7,7 @@ import {
 	Platform,
 	StyleSheet,
 } from "react-native";
-import LogoIcon from "../components/icons/logoIcon";
+import LogoIcon from "../components/icons/navbarIcons/logoIcon";
 
 type Props = { onFinish: () => void };
 

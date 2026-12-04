@@ -1,4 +1,4 @@
-import LogoSvg from "../icons/logo_follie.svg";
+import LogoSvg from "../navbarIcons/logo_follie.svg";
 
 type Props = { size?: number };
 

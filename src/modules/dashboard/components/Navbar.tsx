@@ -1,45 +1,53 @@
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { router, usePathname } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import HomeIcon from "./icons/HomeIcon";
-import MapIcon from "./icons/MapIcon";
-import ProfileIcon from "./icons/ProfileIcon";
+import HomeIcon from "./icons/navbarIcons/HomeIcon";
+import MapIcon from "./icons/navbarIcons/MapIcon";
+import ProfileIcon from "./icons/navbarIcons/ProfileIcon";
 /**import { Ionicons } from "@react-native-vector-icons/ionicons";*/
+
+// paths: every route where this tab should count as "active"
+const links = [
+	{
+		label: "Home",
+		href: "/",
+		paths: ["/", "/typeRoutes", "/routes"],
+		Icon: HomeIcon,
+	},
+	{ label: "Map", href: "/map", paths: ["/map"], Icon: MapIcon },
+	{
+		label: "Profile",
+		href: "/profile",
+		paths: ["/profile"],
+		Icon: ProfileIcon,
+	},
+] as const;
 
 export default function Navbar() {
 	const pathname = usePathname();
 	const insets = useSafeAreaInsets();
 
-	const goTo = (href: "/" | "/map" | "/profile") => {
-		if (pathname !== href) router.replace(href);
-	};
-
 	return (
 		<View style={[styles.wrapper, { paddingBottom: insets.bottom + 6 }]}>
 			<View style={styles.navbar}>
-				<Pressable
-					style={styles.item}
-					onPress={() => goTo("/")}
-					accessibilityLabel="Home"
-				>
-					<HomeIcon size={25} color="#000" />
-				</Pressable>
+				{links.map((link) => {
+					const active = (link.paths as readonly string[]).includes(pathname);
 
-				<Pressable
-					style={styles.item}
-					onPress={() => goTo("/map")}
-					accessibilityLabel="Map"
-				>
-					<MapIcon size={27} color="#000" />
-				</Pressable>
-
-				<Pressable
-					style={styles.item}
-					onPress={() => goTo("/profile")}
-					accessibilityLabel="Profile"
-				>
-					<ProfileIcon size={25} color="#000" />
-				</Pressable>
+					return (
+						<Pressable
+							key={link.href}
+							style={styles.item}
+							onPress={() => {
+								if (pathname !== link.href) router.replace(link.href);
+							}}
+							accessibilityRole="button"
+							accessibilityLabel={link.label}
+							accessibilityState={{ selected: active }}
+						>
+							<link.Icon active={active} />
+						</Pressable>
+					);
+				})}
 			</View>
 		</View>
 	);
@@ -64,5 +72,4 @@ const styles = StyleSheet.create({
 		boxShadow: "0px 2px 6px rgba(0, 0, 0, 0.18)",
 	},
 	item: { flex: 1, alignItems: "center", justifyContent: "center" },
-	avatar: { width: 36, height: 36, borderRadius: 18 },
 });
