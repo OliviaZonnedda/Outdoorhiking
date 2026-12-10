@@ -1,8 +1,9 @@
-import { View, Text, Pressable, ScrollView, StyleSheet } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { resetOnboarding } from "@/modules/onboarding/onboardingStore";
+import { Ionicons } from "@react-native-vector-icons/ionicons";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Ionicons } from "@react-native-vector-icons/ionicons";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function HomePage() {
 	return (
@@ -14,7 +15,7 @@ export default function HomePage() {
 				<Text style={styles.title}>Welkom op{"\n"}Outdoorhiking</Text>
 
 				<Pressable
-					style={styles.button}
+					style={({ pressed }) => [styles.button, pressed && styles.pressed]}
 					onPress={() => router.push("/typeRoutes")}
 					accessibilityRole="button"
 					accessibilityLabel="Start je avontuur"
@@ -27,15 +28,12 @@ export default function HomePage() {
 
 				<View style={styles.card}>
 					<Text style={styles.cardTitle}>Park Den Brandt</Text>
-					<Image
-						source={require("../../components/images/map.png")}
-						style={styles.mapImage}
-						contentFit="cover"
-					/>
+
 					<Pressable
 						onPress={() => router.push("/map")}
 						accessibilityRole="button"
 						accessibilityLabel="Open de kaart van Park Den Brandt"
+						style={({ pressed }) => pressed && styles.pressed}
 					></Pressable>
 
 					<Text style={styles.heading}>Openingsuren park</Text>
@@ -47,6 +45,20 @@ export default function HomePage() {
 					<Text style={styles.text}>Zaterdag: 10u tot zonsondergang</Text>
 					<Text style={styles.text}>Zondag: 10u tot zonsondergang</Text>
 				</View>
+
+				{/* Only while developing: start the onboarding again. */}
+				{__DEV__ && (
+					<Pressable
+						onPress={() => {
+							resetOnboarding();
+							router.replace("/onboarding");
+						}}
+						hitSlop={8}
+						style={styles.devLink}
+					>
+						<Text style={styles.devText}>Onboarding opnieuw doen (test)</Text>
+					</Pressable>
+				)}
 			</ScrollView>
 		</SafeAreaView>
 	);
@@ -55,6 +67,7 @@ export default function HomePage() {
 const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: "#fff" },
 	content: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 140 },
+	pressed: { opacity: 0.75 },
 	title: {
 		fontFamily: "Poppins_700Bold_Italic",
 		fontSize: 32,
@@ -81,13 +94,13 @@ const styles = StyleSheet.create({
 		width: 44,
 		height: 44,
 		borderRadius: 22,
-		backgroundColor: "#fff87b",
+		backgroundColor: "#FFF36D",
 		alignItems: "center",
 		justifyContent: "center",
 	},
 	card: {
 		marginTop: 28,
-		backgroundColor: "#fff87b",
+		backgroundColor: "#FFF36D",
 		borderRadius: 36,
 		padding: 16,
 		alignItems: "center",
@@ -120,5 +133,12 @@ const styles = StyleSheet.create({
 		color: "#000",
 		textAlign: "center",
 		marginTop: 6,
+	},
+	devLink: { alignSelf: "center", marginTop: 24, paddingVertical: 8 },
+	devText: {
+		fontFamily: "Poppins_400Regular",
+		fontSize: 12,
+		color: "#888",
+		textDecorationLine: "underline",
 	},
 });
