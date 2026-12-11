@@ -35,20 +35,27 @@ import {
 	UserLocation,
 } from "@maplibre/maplibre-react-native";
 import { router } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Linking,
 	Pressable,
 	StyleSheet,
 	Text,
+	useWindowDimensions,
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../../../../../supabase";
-//import RelocateIcon from "../../components/icons/mapIcons/RelocateIcon";
+import EdgeBubble from "./EdgeBubble"; // DESIGN
 import type { MapStyle } from "./mapStyle";
 import { loadMapStyle } from "./mapStyle";
+import {
+	EDGE_MARGIN, // DESIGN
+	type LngLat,
+	type MapRegion,
+	usePinLayout,
+} from "./pinLayout";
 
 /** Everything the map + proximity sheet need from the soundworks table. */
 const SOUNDWORK_COLUMNS =
@@ -80,7 +87,9 @@ const CURVE_WANDER_M = 9;
 const METERS_PER_DEG_LAT = 110_540;
 const METERS_PER_DEG_LNG_AT_EQUATOR = 111_320;
 
-type LngLat = [number, number];
+/** Where the map opens. */ // DESIGN
+const INITIAL_CENTER: LngLat = [4.405312969674075, 51.18288775122403];
+const INITIAL_ZOOM = 14;
 
 /** Catmull-Rom point between `p1` and `p2`, with `p0`/`p3` setting the tangents. */
 function splinePoint(
@@ -166,6 +175,38 @@ function formatDistance(meters: number): string {
 }
 
 /**
+ * One pin. Memoised, so a camera move only redraws the pins whose state
+ * changed instead of every marker on the map. // DESIGN
+ */
+const SoundworkPin = memo(function SoundworkPin({
+	sw,
+	isActive,
+}: {
+	sw: SoundworkMapItem;
+	isActive: boolean;
+}) {
+	return (
+		<Marker lngLat={[sw.lng, sw.lat]} onPress={() => openSoundwork(sw)}>
+			<Pressable
+				onPress={() => openSoundwork(sw)}
+				hitSlop={8}
+				accessibilityRole="button"
+				accessibilityLabel={`Open soundwork ${sw.sound_number}: ${sw.title}`}
+				style={({ pressed }) => [
+					styles.pin,
+					isActive && styles.pinActive,
+					pressed && styles.pinPressed,
+				]}
+			>
+				<Text style={[styles.pinText, isActive && styles.pinTextActive]}>
+					{sw.sound_number}
+				</Text>
+			</Pressable>
+		</Marker>
+	);
+});
+
+/**
  * The screen remounts its content when location access is retried: the
  * proximity hook asks for permission while it mounts, so asking it again means
  * giving it a fresh mount.
@@ -191,8 +232,18 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 	const [mapStyle, setMapStyle] = useState<MapStyle | null>(null);
 	const [error, setError] = useState("");
 	const [following, setFollowing] = useState(false);
-	const [mapBearing, setMapBearing] = useState(0);
 	const cameraRef = useRef<CameraRef>(null);
+
+	// DESIGN: what the camera sees, and the real size of the map area.
+	const window = useWindowDimensions();
+	const [viewport, setViewport] = useState({
+		width: window.width,
+		height: window.height,
+	});
+	const [region, setRegion] = useState<MapRegion>({
+		center: INITIAL_CENTER,
+		zoom: INITIAL_ZOOM,
+	});
 
 	const session = useTrackSession();
 	const elapsedMs = useSessionElapsedMs();
@@ -317,6 +368,18 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 		};
 	}, [soundworks, trackSoundworkIds]);
 
+	// DESIGN: pins in view, and bubbles for the soundworks out of view. The
+	// bubbles stay clear of the bars that float over the map.
+	const walking = !!session && !finished;
+	const { pins, edges } = usePinLayout(soundworks, region, viewport, {
+		top: insets.top + (walking ? 90 : EDGE_MARGIN),
+		bottom:
+			insets.bottom +
+			NAVBAR_CLEARANCE +
+			(walking ? BOTTOM_BAR_HEIGHT + BOTTOM_BAR_GAP : 0) +
+			EDGE_MARGIN,
+	});
+
 	if (!mapStyle) return <ActivityIndicator style={styles.container} />;
 
 	const locationDenied = status === "denied";
@@ -359,21 +422,33 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 	};
 
 	return (
-		<View style={styles.container}>
+		<View
+			style={styles.container}
+			onLayout={(event) => {
+				const { width, height } = event.nativeEvent.layout;
+				setViewport((current) =>
+					current.width === width && current.height === height
+						? current
+						: { width, height },
+				);
+			}}
+		>
 			<MapView
 				style={styles.map}
 				mapStyle={mapStyle}
-				onRegionDidChange={(event) =>
-					setMapBearing(Math.round(event.nativeEvent.bearing))
-				}
+				onRegionDidChange={(event) => {
+					// DESIGN: remember the camera, for the pin rules.
+					const { center, zoom, bearing } = event.nativeEvent;
+					setRegion({ center: [center[0], center[1]], zoom, bearing });
+				}}
 				attributionPosition={{ bottom: -20, right: 8 }}
 				logoPosition={{ bottom: -20, left: 8 }}
 			>
 				<Camera
 					ref={cameraRef}
 					initialViewState={{
-						center: [4.405312969674075, 51.18288775122403],
-						zoom: 14,
+						center: INITIAL_CENTER,
+						zoom: INITIAL_ZOOM,
 					}}
 					trackUserLocation={following ? "default" : undefined}
 					zoom={following ? LOCATE_ZOOM : undefined}
@@ -401,36 +476,23 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 					</GeoJSONSource>
 				)}
 
-				{soundworks.map((sw) => {
-					const isActive = sw.id === activeId;
-
-					return (
-						<Marker
-							key={sw.id}
-							lngLat={[sw.lng, sw.lat]}
-							onPress={() => openSoundwork(sw)}
-						>
-							<Pressable
-								onPress={() => openSoundwork(sw)}
-								hitSlop={8}
-								accessibilityRole="button"
-								accessibilityLabel={`Open soundwork ${sw.sound_number}: ${sw.title}`}
-								style={({ pressed }) => [
-									styles.pin,
-									isActive && styles.pinActive,
-									pressed && styles.pinPressed,
-								]}
-							>
-								<Text
-									style={[styles.pinText, isActive && styles.pinTextActive]}
-								>
-									{sw.sound_number}
-								</Text>
-							</Pressable>
-						</Marker>
-					);
-				})}
+				{/* DESIGN: only the pins the layout keeps. */}
+				{pins.map((sw) => (
+					<SoundworkPin key={sw.id} sw={sw} isActive={sw.id === activeId} />
+				))}
 			</MapView>
+
+			{/* DESIGN: soundworks outside the screen, as a bubble on the edge. */}
+			{edges.map(({ item, x, y, angle }) => (
+				<EdgeBubble
+					key={item.id}
+					label={item.sound_number}
+					x={x}
+					y={y}
+					angle={angle}
+					active={item.id === activeId}
+				/>
+			))}
 
 			{banner !== "" && (
 				<Text style={styles.hint} pointerEvents="none">
