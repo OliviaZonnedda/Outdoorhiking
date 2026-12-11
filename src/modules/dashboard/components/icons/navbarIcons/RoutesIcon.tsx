@@ -1,13 +1,13 @@
 import HomeSvg from "../navbarIcons/home_button.svg";
-import HomeActiveSvg from "../navbarIcons/home_active_icon.svg";
-
+import routesSvg from "../navbarIcons/routes_icon.svg";
+import routesActiveSvg from "../navbarIcons/routes_active_icon.svg";
 type Props = { active?: boolean; size?: number; color?: string };
 
-export default function HomeIcon({
+export default function RoutesIcon({
 	active = false,
-	size = 25,
+	size = 32,
 	color = "#000",
 }: Props) {
-	const Svg = active ? HomeActiveSvg : HomeSvg;
+	const Svg = active ? routesActiveSvg : routesSvg;
 	return <Svg width={size} height={size} color={color} />;
 }

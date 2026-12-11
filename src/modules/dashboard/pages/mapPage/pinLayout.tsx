@@ -10,9 +10,9 @@ const PIN_NEAR_ZOOM = 17;
 const PIN_NEAREST_COUNT = 4;
 /** How far a bubble stays from the screen edge, in px. */
 export const EDGE_MARGIN = 30;
-/** Size of a pin on the map, to tell if the whole pin fits on screen. */
+/** Size of a pin on the map. The pin draws above its tip, which is the anchor. */
 const PIN_WIDTH_PX = 32;
-const PIN_HEIGHT_PX = 32;
+const PIN_HEIGHT_PX = 53;
 
 /** What the camera reports. `bearing` is optional and defaults to 0. */
 export type MapRegion = {
@@ -127,12 +127,13 @@ export function layoutPins<T extends PinItem>(
 
 		const point = projectToScreen([item.lng, item.lat], region, viewport);
 
-		// A pin is inside only when the whole icon fits on screen.
+		// The pin draws above its tip, so it is inside only when the whole icon
+		// fits on screen.
 		const inside =
 			point.x - PIN_WIDTH_PX / 2 > 0 &&
 			point.x + PIN_WIDTH_PX / 2 < viewport.width &&
-			point.y - PIN_HEIGHT_PX / 2 > 0 &&
-			point.y + PIN_HEIGHT_PX / 2 < viewport.height;
+			point.y - PIN_HEIGHT_PX > 0 &&
+			point.y < viewport.height;
 
 		if (inside) {
 			pins.push(item);

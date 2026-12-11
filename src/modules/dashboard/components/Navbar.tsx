@@ -1,20 +1,22 @@
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { router, usePathname } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import HomeIcon from "./icons/navbarIcons/HomeIcon";
+
 import MapIcon from "./icons/navbarIcons/MapIcon";
 import ProfileIcon from "./icons/navbarIcons/ProfileIcon";
+import RoutesIcon from "./icons/navbarIcons/RoutesIcon";
 /**import { Ionicons } from "@react-native-vector-icons/ionicons";*/
 
 // paths: every route where this tab should count as "active"
 const links = [
-	{
-		label: "Home",
-		href: "/",
-		paths: ["/", "/typeRoutes", "/routes"],
-		Icon: HomeIcon,
-	},
 	{ label: "Map", href: "/map", paths: ["/map"], Icon: MapIcon },
+	{
+		label: "Routes",
+		href: "/routes",
+		paths: ["/routes"],
+		Icon: RoutesIcon,
+	},
+
 	{
 		label: "Profile",
 		href: "/profile",

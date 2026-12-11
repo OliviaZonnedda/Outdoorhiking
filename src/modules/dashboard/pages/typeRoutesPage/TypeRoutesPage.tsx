@@ -16,21 +16,7 @@ function ChoiceButton({ label, onPress }: ChoiceProps) {
 			onPress={onPress}
 			accessibilityRole="button"
 			accessibilityLabel={label}
-		>
-			<Text style={styles.choiceText}>{label}</Text>
-			<View style={styles.arrow}>
-				<Svg width={22} height={22} viewBox="0 0 24 24">
-					<Path
-						d="M9 5 L16 12 L9 19"
-						stroke="#000"
-						strokeWidth={2.6}
-						fill="none"
-						strokeLinecap="round"
-						strokeLinejoin="round"
-					/>
-				</Svg>
-			</View>
-		</Pressable>
+		></Pressable>
 	);
 }
 

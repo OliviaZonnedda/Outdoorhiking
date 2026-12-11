@@ -26,26 +26,6 @@ export default function HomePage() {
 					</View>
 				</Pressable>
 
-				<View style={styles.card}>
-					<Text style={styles.cardTitle}>Park Den Brandt</Text>
-
-					<Pressable
-						onPress={() => router.push("/map")}
-						accessibilityRole="button"
-						accessibilityLabel="Open de kaart van Park Den Brandt"
-						style={({ pressed }) => pressed && styles.pressed}
-					></Pressable>
-
-					<Text style={styles.heading}>Openingsuren park</Text>
-					<Text style={styles.hours}>24/7</Text>
-
-					<Text style={[styles.heading, styles.headingSpacing]}>
-						Openingsuren Follie bar
-					</Text>
-					<Text style={styles.text}>Zaterdag: 10u tot zonsondergang</Text>
-					<Text style={styles.text}>Zondag: 10u tot zonsondergang</Text>
-				</View>
-
 				{/* Only while developing: start the onboarding again. */}
 				{__DEV__ && (
 					<Pressable

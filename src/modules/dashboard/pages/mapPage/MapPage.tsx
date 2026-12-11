@@ -47,11 +47,14 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../../../../../supabase";
-import EdgeBubble from "./EdgeBubble"; // DESIGN
+import PinIcon from "../../components/icons/mapIcons/PinIcon";
+import RelocateIcon from "../../components/icons/mapIcons/RelocateIcon";
+import StatueIcon from "../../components/icons/mapIcons/StatueIcon";
+import EdgeBubble from "./EdgeBubble";
 import type { MapStyle } from "./mapStyle";
 import { loadMapStyle } from "./mapStyle";
 import {
-	EDGE_MARGIN, // DESIGN
+	EDGE_MARGIN,
 	type LngLat,
 	type MapRegion,
 	usePinLayout,
@@ -78,8 +81,11 @@ const BOTTOM_BAR_GAP = 12;
 /** Close enough to read the trail underfoot, wide enough to see the next pins. */
 const LOCATE_ZOOM = 16;
 
-/** The locate button's own size, so it is a real, tappable circle. */
+/** The locate button's own size. */
 const LOCATE_BUTTON_SIZE = 56;
+
+/** The statue badge above the active pin. Set to false to hide it. */
+const SHOW_STATUE_ON_ACTIVE = true;
 
 /** How much the line may bend, so it reads as a walked trail, not a ruler. */
 const CURVE_STEP_M = 6;
@@ -87,7 +93,7 @@ const CURVE_WANDER_M = 9;
 const METERS_PER_DEG_LAT = 110_540;
 const METERS_PER_DEG_LNG_AT_EQUATOR = 111_320;
 
-/** Where the map opens. */ // DESIGN
+/** Where the map opens. */
 const INITIAL_CENTER: LngLat = [4.405312969674075, 51.18288775122403];
 const INITIAL_ZOOM = 14;
 
@@ -176,7 +182,7 @@ function formatDistance(meters: number): string {
 
 /**
  * One pin. Memoised, so a camera move only redraws the pins whose state
- * changed instead of every marker on the map. // DESIGN
+ * changed instead of every marker on the map.
  */
 const SoundworkPin = memo(function SoundworkPin({
 	sw,
@@ -186,21 +192,24 @@ const SoundworkPin = memo(function SoundworkPin({
 	isActive: boolean;
 }) {
 	return (
-		<Marker lngLat={[sw.lng, sw.lat]} onPress={() => openSoundwork(sw)}>
+		<Marker
+			lngLat={[sw.lng, sw.lat]}
+			anchor="bottom"
+			onPress={() => openSoundwork(sw)}
+		>
 			<Pressable
 				onPress={() => openSoundwork(sw)}
 				hitSlop={8}
 				accessibilityRole="button"
 				accessibilityLabel={`Open soundwork ${sw.sound_number}: ${sw.title}`}
-				style={({ pressed }) => [
-					styles.pin,
-					isActive && styles.pinActive,
-					pressed && styles.pinPressed,
-				]}
+				style={({ pressed }) => [styles.pinWrap, pressed && styles.pinPressed]}
 			>
-				<Text style={[styles.pinText, isActive && styles.pinTextActive]}>
-					{sw.sound_number}
-				</Text>
+				{isActive && SHOW_STATUE_ON_ACTIVE && (
+					<View style={styles.statueBadge}>
+						<StatueIcon size={26} />
+					</View>
+				)}
+				<PinIcon number={sw.sound_number} active={isActive} />
 			</Pressable>
 		</Marker>
 	);
@@ -234,7 +243,7 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 	const [following, setFollowing] = useState(false);
 	const cameraRef = useRef<CameraRef>(null);
 
-	// DESIGN: what the camera sees, and the real size of the map area.
+	// What the camera sees, and the real size of the map area.
 	const window = useWindowDimensions();
 	const [viewport, setViewport] = useState({
 		width: window.width,
@@ -368,8 +377,8 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 		};
 	}, [soundworks, trackSoundworkIds]);
 
-	// DESIGN: pins in view, and bubbles for the soundworks out of view. The
-	// bubbles stay clear of the bars that float over the map.
+	// Pins in view, and bubbles for the soundworks out of view. The bubbles stay
+	// clear of the bars that float over the map.
 	const walking = !!session && !finished;
 	const { pins, edges } = usePinLayout(soundworks, region, viewport, {
 		top: insets.top + (walking ? 90 : EDGE_MARGIN),
@@ -437,7 +446,7 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 				style={styles.map}
 				mapStyle={mapStyle}
 				onRegionDidChange={(event) => {
-					// DESIGN: remember the camera, for the pin rules.
+					// Remember the camera, for the pin rules.
 					const { center, zoom, bearing } = event.nativeEvent;
 					setRegion({ center: [center[0], center[1]], zoom, bearing });
 				}}
@@ -476,13 +485,13 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 					</GeoJSONSource>
 				)}
 
-				{/* DESIGN: only the pins the layout keeps. */}
+				{/* Only the pins the layout keeps. */}
 				{pins.map((sw) => (
 					<SoundworkPin key={sw.id} sw={sw} isActive={sw.id === activeId} />
 				))}
 			</MapView>
 
-			{/* DESIGN: soundworks outside the screen, as a bubble on the edge. */}
+			{/* Soundworks outside the screen, as a bubble on the edge. */}
 			{edges.map(({ item, x, y, angle }) => (
 				<EdgeBubble
 					key={item.id}
@@ -614,7 +623,6 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 								(session ? BOTTOM_BAR_HEIGHT + BOTTOM_BAR_GAP : 0) +
 								BOTTOM_BAR_GAP,
 						},
-						following && styles.locateButtonActive,
 						pressed && styles.pinPressed,
 					]}
 					onPress={locateMe}
@@ -624,11 +632,7 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 						following ? "Volg mijn locatie" : "Toon mijn locatie"
 					}
 				>
-					<Text
-						style={[styles.locateIcon, following && styles.locateIconActive]}
-					>
-						◎
-					</Text>
+					<RelocateIcon size={LOCATE_BUTTON_SIZE} active={following} />
 				</Pressable>
 			)}
 
@@ -698,24 +702,19 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 const styles = StyleSheet.create({
 	container: { flex: 1 },
 	map: { flex: 1 },
-	pin: {
-		minWidth: 32,
-		height: 32,
-		paddingHorizontal: 6,
-		borderRadius: 16,
-		backgroundColor: "#df4e4e",
-		borderWidth: 2,
-		borderColor: "white",
+	pinWrap: { alignItems: "center" },
+	statueBadge: {
+		width: 40,
+		height: 40,
+		borderRadius: 20,
+		backgroundColor: "#fff",
+		borderWidth: 1.5,
+		borderColor: "#000",
 		alignItems: "center",
 		justifyContent: "center",
-	},
-	pinActive: {
-		backgroundColor: "#111111",
-		transform: [{ scale: 1.15 }],
+		marginBottom: 4,
 	},
 	pinPressed: { opacity: 0.75 },
-	pinText: { color: "white", fontWeight: "600" },
-	pinTextActive: { color: "#E8FB6A" },
 	hint: {
 		position: "absolute",
 		top: 96,
@@ -860,24 +859,7 @@ const styles = StyleSheet.create({
 		right: 20,
 		width: LOCATE_BUTTON_SIZE,
 		height: LOCATE_BUTTON_SIZE,
-		borderRadius: LOCATE_BUTTON_SIZE / 2,
-		borderWidth: 1.5,
-		borderColor: "#000",
-		backgroundColor: "#fff",
-		alignItems: "center",
-		justifyContent: "center",
-		boxShadow: "0px 2px 6px rgba(0, 0, 0, 0.18)",
 	},
-	locateButtonActive: {
-		backgroundColor: "#000",
-		borderColor: "#000",
-	},
-	locateIcon: {
-		fontSize: 24,
-		lineHeight: 28,
-		color: "#000",
-	},
-	locateIconActive: { color: "#E8FB6A" },
 	summaryWrap: {
 		position: "absolute",
 		left: 20,

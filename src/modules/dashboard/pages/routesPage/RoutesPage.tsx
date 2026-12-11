@@ -60,17 +60,6 @@ export default function RoutesPage() {
 		<SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
 			<View style={styles.header}>
 				<Text style={styles.title}>Type Routes</Text>
-				<Pressable
-					style={({ pressed }) => [styles.close, pressed && styles.pressed]}
-					onPress={() =>
-						router.canGoBack() ? router.back() : router.replace("/")
-					}
-					hitSlop={8}
-					accessibilityRole="button"
-					accessibilityLabel="Sluiten"
-				>
-					<Text style={styles.closeText}>✕</Text>
-				</Pressable>
 			</View>
 
 			<View style={styles.filters}>
