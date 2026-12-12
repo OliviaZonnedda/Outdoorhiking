@@ -10,6 +10,13 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npm install
    ```
 
+2. Setup enviroment variables
+
+  ```bash
+  cp .env.example .end
+  ```
+  Add the URL and key to the supabase
+
 2. Start the app
 
    ```bash
