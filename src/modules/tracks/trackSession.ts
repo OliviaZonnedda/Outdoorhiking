@@ -225,14 +225,15 @@ function ensureSessionRow(current: TrackSession) {
  * Makes a database item from the seen soundwork
  * @param sessionId 
  * @param item The soundwork	
- * @param index The order it was found. Was it the first or the last?
+ * @param index The order it was found (0-based position in `seen`). Was it the first or the last?
  */
 function seenRow(sessionId: string, item: SeenSoundwork, index: number) {
 	return {
 		session_id: sessionId,
 		soundwork_id: item.id,
 		soundwork_number: item.number,
-		seen_order: index
+		// The database counts from 1 (check constraint on seen_order).
+		seen_order: index + 1,
 	};
 }
 
@@ -245,10 +246,11 @@ function seenRow(sessionId: string, item: SeenSoundwork, index: number) {
  */
 async function saveSeenSoundwork(current: TrackSession, item: SeenSoundwork, index: number) {
 	if (!(await ensureSessionRow(current))) return;
-	await supabase
+	const { error } = await supabase
 		.from("track_session_soundworks")
 		// Matches the primary key (session_id, seen_order).
 		.upsert(seenRow(current.id, item, index), { onConflict: "session_id,seen_order" });
+	if (error) console.warn("soundwork save failed", error);
 }
 
 /** Finish the walk once every soundwork of the track has been heard. */

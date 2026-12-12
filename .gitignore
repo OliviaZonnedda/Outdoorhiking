@@ -43,3 +43,6 @@ example
 /android
 
 .env
+
+# integration test reports
+/test-results
