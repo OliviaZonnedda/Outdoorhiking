@@ -1,3 +1,4 @@
+import { randomUUID } from "expo-crypto";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { supabase } from "../../../supabase";
 import type { Track } from "./types";
@@ -90,8 +91,9 @@ export function useSessionElapsedMs(): number {
 	return current.elapsedMs + Math.max(0, now - runningSince);
 }
 
+/** track_sessions.id is a uuid column, so the id has to be a real UUID. */
 function newSessionId() {
-	return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+	return randomUUID();
 }
 
 function sameIds(first: string[], second: string[]) {
@@ -176,11 +178,11 @@ export function addSessionDistance(meters: number) {
  * the walk is running, so pausing really pauses progress. Every soundwork is
  * saved, also ones that are not part of the current track.
  */
-export function markSoundworkSeen(soundwork: Omit<SeenSoundwork, "seenAt">) {
+export function markSoundworkSeen(soundwork: SeenSoundwork) {
 	if (!session || session.status !== "running") return;
 	if (session.seen.some((item) => item.id === soundwork.id)) return;
 
-	const item: SeenSoundwork = { ...soundwork};
+	const item: SeenSoundwork = { ...soundwork };
 	const next: TrackSession = { ...session, seen: [...session.seen, item] };
 	emit(next);
 	void saveSeenSoundwork(next, item, next.seen.length - 1);
@@ -204,6 +206,8 @@ function ensureSessionRow(current: TrackSession) {
 					track_id: current.track.id,
 					track_name: current.track.name,
 					started_at: new Date(current.startedAt).toISOString(),
+					// NOT NULL column; the final save overwrites it with the real total.
+					soundwork_count: current.seen.length,
 				},
 				{ onConflict: "id" },
 			),
@@ -243,7 +247,8 @@ async function saveSeenSoundwork(current: TrackSession, item: SeenSoundwork, ind
 	if (!(await ensureSessionRow(current))) return;
 	await supabase
 		.from("track_session_soundworks")
-		.upsert(seenRow(current.id, item, index), { onConflict: "session_id,soundwork_id" });
+		// Matches the primary key (session_id, seen_order).
+		.upsert(seenRow(current.id, item, index), { onConflict: "session_id,seen_order" });
 }
 
 /** Finish the walk once every soundwork of the track has been heard. */
@@ -317,7 +322,7 @@ async function saveSession(finished: TrackSession) {
 			.from("track_session_soundworks")
 			.upsert(
 				finished.seen.map((item, index) => seenRow(finished.id, item, index)),
-				{ onConflict: "session_id,soundwork_id" },
+				{ onConflict: "session_id,seen_order" },
 			);
 
 		failed = seenError !== null;
