@@ -31,7 +31,7 @@ export default function WelcomePage() {
 	const artHeight = FRAME_H * s;
 
 	const go = (flow: "full" | "skip") =>
-		router.push({ pathname: "/onboarding/name", params: { flow } });
+		router.push({ pathname: "/onboarding/walker", params: { flow } });
 
 	return (
 		<View style={styles.screen}>
@@ -111,16 +111,6 @@ export default function WelcomePage() {
 					style={({ pressed }) => [styles.button, pressed && styles.pressed]}
 				>
 					<Text style={styles.buttonText}>Start</Text>
-				</Pressable>
-
-				<Pressable
-					onPress={() => go("skip")}
-					hitSlop={10}
-					accessibilityRole="button"
-					accessibilityLabel="Sla tutorial over"
-					style={({ pressed }) => [styles.linkWrap, pressed && styles.pressed]}
-				>
-					<Text style={styles.link}>Sla tutorial over</Text>
 				</Pressable>
 			</View>
 		</View>
