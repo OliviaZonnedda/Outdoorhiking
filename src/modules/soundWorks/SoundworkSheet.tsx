@@ -320,14 +320,6 @@ export default function SoundworkSheet({
 							) : null}
 						</View>
 
-						{/* Grows and pulses with proximity, for hikers who can't hear it. */}
-						<View style={styles.proximity}>
-							<ProximityIndicator
-								level={volumeTarget}
-								playing={status.playing}
-							/>
-						</View>
-
 						<Pressable
 							onPress={dismissActiveSoundwork}
 							style={styles.closeButton}

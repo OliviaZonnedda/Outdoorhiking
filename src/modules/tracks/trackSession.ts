@@ -220,11 +220,10 @@ function ensureSessionRow(current: TrackSession) {
 	return pending;
 }
 
-
 /**
  * Makes a database item from the seen soundwork
- * @param sessionId 
- * @param item The soundwork	
+ * @param sessionId
+ * @param item The soundwork
  * @param index The order it was found (0-based position in `seen`). Was it the first or the last?
  */
 function seenRow(sessionId: string, item: SeenSoundwork, index: number) {
@@ -242,14 +241,20 @@ function seenRow(sessionId: string, item: SeenSoundwork, index: number) {
  * @param current The current tracksession
  * @param item The Soundwork that has been seen
  * @param index The order it was found. Was it the first or the last?
- * @returns 
+ * @returns
  */
-async function saveSeenSoundwork(current: TrackSession, item: SeenSoundwork, index: number) {
+async function saveSeenSoundwork(
+	current: TrackSession,
+	item: SeenSoundwork,
+	index: number,
+) {
 	if (!(await ensureSessionRow(current))) return;
 	const { error } = await supabase
 		.from("track_session_soundworks")
 		// Matches the primary key (session_id, seen_order).
-		.upsert(seenRow(current.id, item, index), { onConflict: "session_id,seen_order" });
+		.upsert(seenRow(current.id, item, index), {
+			onConflict: "session_id,seen_order",
+		});
 	if (error) console.warn("soundwork save failed", error);
 }
 
