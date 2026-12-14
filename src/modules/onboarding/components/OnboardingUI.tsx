@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-export const YELLOW = "#FFF36D";
+export const YELLOW = "#FFF283";
 
 export function Screen({
 	children,
