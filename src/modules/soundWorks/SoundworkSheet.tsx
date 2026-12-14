@@ -20,6 +20,7 @@ import Svg, { Path, Polygon, Rect } from "react-native-svg";
 import Waveform from "./Waveform";
 import { dismissActiveSoundwork } from "./activeSoundwork";
 import type { SoundworkMapItem } from "./types";
+import ProximityIndicator from "@/modules/zones/ProximityIndicator";
 
 /** How much of the screen the sheet covers when open. */
 const SHEET_HEIGHT_RATIO = 0.62;
@@ -319,6 +320,14 @@ export default function SoundworkSheet({
 							) : null}
 						</View>
 
+						{/* Grows and pulses with proximity, for hikers who can't hear it. */}
+						<View style={styles.proximity}>
+							<ProximityIndicator
+								level={volumeTarget}
+								playing={status.playing}
+							/>
+						</View>
+
 						<Pressable
 							onPress={dismissActiveSoundwork}
 							style={styles.closeButton}
@@ -457,6 +466,7 @@ const styles = StyleSheet.create({
 		alignItems: "flex-start",
 	},
 	titleBlock: { flex: 1, paddingRight: 12 },
+	proximity: { marginRight: 8 },
 	title: {
 		fontSize: 26,
 		lineHeight: 31,

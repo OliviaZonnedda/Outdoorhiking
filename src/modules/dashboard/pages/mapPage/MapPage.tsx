@@ -11,6 +11,12 @@ import {
 	useProximitySoundwork,
 } from "@/modules/soundWorks/useProximitySoundwork";
 import { setActiveTrack, useActiveTrack } from "@/modules/tracks/activeTrack";
+import ZoneLayers from "@/modules/zones/ZoneLayers";
+import {
+	useMapOverlay,
+	useSoundworkZones,
+	withPriority,
+} from "@/modules/zones/useMapZones";
 import {
 	addSessionDistance,
 	dismissFinishedSession,
@@ -261,6 +267,15 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 	const paused = session?.status === "paused";
 	const finished = session?.status === "finished";
 
+	// Zones and the client's map image (admin → Map page). Their priority
+	// decides which soundwork plays where radii overlap.
+	const zones = useSoundworkZones();
+	const mapOverlay = useMapOverlay();
+	const playable = useMemo(
+		() => withPriority(soundworks, zones),
+		[soundworks, zones],
+	);
+
 	// Paused (or finished) means the tour stands still: no radius playback.
 	const listening = !session || running;
 
@@ -269,7 +284,7 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 		status,
 		error: locationError,
 		position,
-	} = useProximitySoundwork(listening ? soundworks : NO_SOUNDWORKS);
+	} = useProximitySoundwork(listening ? playable : NO_SOUNDWORKS);
 	const sheet = useSoundworkSheet();
 	const activeId = sheet.active?.id ?? inRange?.id ?? null;
 
@@ -466,6 +481,9 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 						if (!event.nativeEvent.trackUserLocation) setFollowing(false);
 					}}
 				/>
+
+				{/* Client map image + coloured zones, under everything below. */}
+				<ZoneLayers zones={zones} overlay={mapOverlay} />
 
 				{/* The hiker's own position, turned towards where the phone points. */}
 				<UserLocation animated accuracy heading />

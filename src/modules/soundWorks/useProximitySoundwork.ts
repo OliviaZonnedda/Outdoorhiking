@@ -49,12 +49,22 @@ function findInRangeSoundwork(
 				: soundwork.radius_m;
 
 		if (distance > limit) continue;
-		if (!nearest || distance < nearest.distance_m) {
-			nearest = { ...soundwork, distance_m: distance };
-		}
+		const candidate = { ...soundwork, distance_m: distance };
+		if (!nearest || playsBefore(candidate, nearest)) nearest = candidate;
 	}
 
 	return nearest;
+}
+
+/**
+ * Which of two soundworks in range plays: the one with the higher zone
+ * priority (lower number, set in the admin's Map page), else the nearest.
+ */
+function playsBefore(a: SoundworkInRange, b: SoundworkInRange): boolean {
+	const pa = a.priority ?? Number.POSITIVE_INFINITY;
+	const pb = b.priority ?? Number.POSITIVE_INFINITY;
+	if (pa !== pb) return pa < pb;
+	return a.distance_m < b.distance_m;
 }
 
 export type ProximityResult = {

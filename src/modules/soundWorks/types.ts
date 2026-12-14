@@ -30,7 +30,10 @@ export type SoundworkMapItem = Pick<
 	| "lat"
 	| "lng"
 	| "radius_m"
->;
+> & {
+	/** Zone priority from the admin's Map page (1 = highest); missing until zones are loaded. */
+	priority?: number;
+};
 
 export type Coordinates = {
 	lat: number;
