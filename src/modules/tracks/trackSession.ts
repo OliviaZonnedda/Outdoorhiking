@@ -1,3 +1,4 @@
+import { randomUUID } from "expo-crypto";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { supabase } from "../../../supabase";
 import type { Track } from "./types";
@@ -90,8 +91,9 @@ export function useSessionElapsedMs(): number {
 	return current.elapsedMs + Math.max(0, now - runningSince);
 }
 
+/** track_sessions.id is a uuid column, so the id has to be a real UUID. */
 function newSessionId() {
-	return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+	return randomUUID();
 }
 
 function sameIds(first: string[], second: string[]) {
@@ -172,14 +174,83 @@ export function addSessionDistance(meters: number) {
 }
 
 /**
- * Record a soundwork the hiker heard. Only counts while the walk is running, so
- * pausing really pauses progress.
+ * Record a soundwork the hiker heard and save it right away. Only counts while
+ * the walk is running, so pausing really pauses progress. Every soundwork is
+ * saved, also ones that are not part of the current track.
  */
 export function markSoundworkSeen(soundwork: SeenSoundwork) {
 	if (!session || session.status !== "running") return;
 	if (session.seen.some((item) => item.id === soundwork.id)) return;
 
-	emit({ ...session, seen: [...session.seen, soundwork] });
+	const item: SeenSoundwork = { ...soundwork };
+	const next: TrackSession = { ...session, seen: [...session.seen, item] };
+	emit(next);
+	void saveSeenSoundwork(next, item, next.seen.length - 1);
+}
+
+/** One request per session: the parent row has to exist before its soundworks. */
+const sessionRowSaves = new Map<string, Promise<boolean>>();
+
+/**
+ * Checks if a session already exist before we save sounwork rows
+ * @param current Our current session, which we use to check in the database if a session already existed
+ * @returns A promise. When the session is succesfully saved, it returns true
+ */
+function ensureSessionRow(current: TrackSession) {
+	let pending = sessionRowSaves.get(current.id);
+	if (!pending) {
+		pending = Promise.resolve(
+			supabase.from("track_sessions").upsert(
+				{
+					id: current.id,
+					track_id: current.track.id,
+					track_name: current.track.name,
+					started_at: new Date(current.startedAt).toISOString(),
+					// NOT NULL column; the final save overwrites it with the real total.
+					soundwork_count: current.seen.length,
+				},
+				{ onConflict: "id" },
+			),
+		).then(({ error }) => {
+			if (error) sessionRowSaves.delete(current.id); // let the next call try again
+			return error === null;
+		});
+		sessionRowSaves.set(current.id, pending);
+	}
+	return pending;
+}
+
+
+/**
+ * Makes a database item from the seen soundwork
+ * @param sessionId 
+ * @param item The soundwork	
+ * @param index The order it was found (0-based position in `seen`). Was it the first or the last?
+ */
+function seenRow(sessionId: string, item: SeenSoundwork, index: number) {
+	return {
+		session_id: sessionId,
+		soundwork_id: item.id,
+		soundwork_number: item.number,
+		// The database counts from 1 (check constraint on seen_order).
+		seen_order: index + 1,
+	};
+}
+
+/**
+ * Saves a seen soundwork in our current track
+ * @param current The current tracksession
+ * @param item The Soundwork that has been seen
+ * @param index The order it was found. Was it the first or the last?
+ * @returns 
+ */
+async function saveSeenSoundwork(current: TrackSession, item: SeenSoundwork, index: number) {
+	if (!(await ensureSessionRow(current))) return;
+	const { error } = await supabase
+		.from("track_session_soundworks")
+		// Matches the primary key (session_id, seen_order).
+		.upsert(seenRow(current.id, item, index), { onConflict: "session_id,seen_order" });
+	if (error) console.warn("soundwork save failed", error);
 }
 
 /** Finish the walk once every soundwork of the track has been heard. */
@@ -230,30 +301,30 @@ export function dismissFinishedSession() {
 	emit(null);
 }
 
+/** Write the finished walk. Upserts, so it is safe to run again on retry. */
 async function saveSession(finished: TrackSession) {
-	const { error } = await supabase.from("track_sessions").insert({
-		id: finished.id,
-		track_id: finished.track.id,
-		track_name: finished.track.name,
-		started_at: new Date(finished.startedAt).toISOString(),
-		finished_at: new Date(finished.finishedAt ?? Date.now()).toISOString(),
-		duration_s: Math.round(finished.elapsedMs / 1000),
-		distance_m: Math.round(finished.distanceM),
-		soundwork_count: finished.seen.length,
-	});
+	const { error } = await supabase.from("track_sessions").upsert(
+		{
+			id: finished.id,
+			track_id: finished.track.id,
+			track_name: finished.track.name,
+			started_at: new Date(finished.startedAt).toISOString(),
+			finished_at: new Date(finished.finishedAt ?? Date.now()).toISOString(),
+			duration_s: Math.round(finished.elapsedMs / 1000),
+			distance_m: Math.round(finished.distanceM),
+			soundwork_count: finished.seen.length,
+		},
+		{ onConflict: "id" },
+	);
 
 	let failed = error !== null;
 
 	if (!failed && finished.seen.length > 0) {
 		const { error: seenError } = await supabase
 			.from("track_session_soundworks")
-			.insert(
-				finished.seen.map((item, index) => ({
-					session_id: finished.id,
-					soundwork_id: item.id,
-					soundwork_number: item.number,
-					seen_order: index,
-				})),
+			.upsert(
+				finished.seen.map((item, index) => seenRow(finished.id, item, index)),
+				{ onConflict: "session_id,seen_order" },
 			);
 
 		failed = seenError !== null;

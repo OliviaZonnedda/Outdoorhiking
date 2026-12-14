@@ -15,7 +15,7 @@ function getSnapshot() {
 	return activeTrack;
 }
 
-/ The selected track, or null when the hiker chose to walk without one. */;
+// The selected track, or null when the hiker chose to walk without one. */;
 export function useActiveTrack(): Track | null {
 	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
