@@ -12,11 +12,11 @@ export const ONBOARDING_ROUTES: Record<
 	gemiddeld: {
 		title: "Gemiddelde wandeling",
 		text: "Een mooie middenweg: niet te kort, niet te lang.",
-		trackName: "Gemiddelde wandeling", // ←
+		trackName: "Gemiddelde wandeling",
 	},
 	lang: {
 		title: "Lange wandeling",
 		text: "Een uitgebreide wandeling voor wie graag alles wil ontdekken.",
-		trackName: "Lange wandeling", // ←
+		trackName: "Lange wandeling",
 	},
 };

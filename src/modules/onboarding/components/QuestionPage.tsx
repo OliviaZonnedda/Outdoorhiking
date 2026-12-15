@@ -4,7 +4,6 @@ import { OptionButton, Screen, StepLabel } from "./OnboardingUI";
 type Option<T extends string> = { value: T; label: string };
 
 type Props<T extends string> = {
-	step: string;
 	title: string;
 	options: Option<T>[];
 	selected: T | null;
@@ -12,7 +11,6 @@ type Props<T extends string> = {
 };
 
 export default function QuestionPage<T extends string>({
-	step,
 	title,
 	options,
 	selected,
@@ -20,7 +18,6 @@ export default function QuestionPage<T extends string>({
 }: Props<T>) {
 	return (
 		<Screen>
-			<StepLabel text={step} />
 			<Text style={styles.title}>{title}</Text>
 
 			<View style={styles.options}>

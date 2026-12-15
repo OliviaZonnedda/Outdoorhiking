@@ -31,11 +31,10 @@ export default function WelcomePage() {
 	const artHeight = FRAME_H * s;
 
 	const go = (flow: "full" | "skip") =>
-		router.push({ pathname: "/onboarding/walker", params: { flow } });
+		router.push({ pathname: "/onboarding/info", params: { flow } });
 
 	return (
 		<View style={styles.screen}>
-			{/* Het omlijnde woord */}
 			<View style={[styles.art, { height: artHeight }]} pointerEvents="none">
 				<Svg
 					width={width}

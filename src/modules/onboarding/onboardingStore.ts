@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useSyncExternalStore } from "react";
 
 export type WalkerAnswer = "echt_wel" | "een_beetje" | "geen_fan";
+export type StyleAnswer = "poezie" | "muziek" | "verhalen";
 export type TimeAnswer = "best_veel" | "gemiddeld" | "niet_veel";
 export type RouteLevel = "mini" | "gemiddeld" | "lang";
 
@@ -10,6 +11,7 @@ type State = {
 	done: boolean;
 	name: string;
 	walker: WalkerAnswer | null;
+	style: StyleAnswer | null;
 	time: TimeAnswer | null;
 };
 
@@ -21,6 +23,7 @@ let state: State = {
 	done: false,
 	name: "",
 	walker: null,
+	style: null,
 	time: null,
 };
 const listeners = new Set<() => void>();
@@ -54,7 +57,6 @@ function load(): Promise<void> {
 	return loading;
 }
 
-/** Onboarding status, the name and the two answers. Also loads them from storage. */
 export function useOnboarding(): State {
 	useEffect(() => {
 		load();
@@ -75,14 +77,22 @@ export function setWalker(walker: WalkerAnswer) {
 	update({ walker });
 }
 
+export function setStyle(style: StyleAnswer) {
+	update({ style });
+}
+
 export function setTime(time: TimeAnswer) {
 	update({ time });
 }
 
-/** The state changes first, so navigating straight after this call is safe. */
 export function completeOnboarding() {
 	update({ done: true });
 	AsyncStorage.setItem(KEY_DONE, "1").catch(() => {});
+}
+
+export function resetOnboarding() {
+	update({ done: false, name: "", walker: null, style: null, time: null });
+	AsyncStorage.multiRemove([KEY_DONE, KEY_NAME]).catch(() => {});
 }
 
 const LEVELS: RouteLevel[] = ["mini", "gemiddeld", "lang"];
@@ -97,13 +107,10 @@ const TIME_SCORE: Record<TimeAnswer, number> = {
 	best_veel: 2,
 };
 
-/** The more limiting answer decides the route. */
-export function routeLevel(walker: WalkerAnswer, time: TimeAnswer): RouteLevel {
-	return LEVELS[Math.min(WALKER_SCORE[walker], TIME_SCORE[time])];
-}
-
-/** For testing: forget the name, the answers and that onboarding was done. */
-export function resetOnboarding() {
-	update({ done: false, name: "", walker: null, time: null });
-	AsyncStorage.multiRemove([KEY_DONE, KEY_NAME]).catch(() => {});
+export function routeLevel(
+	walker: WalkerAnswer | null,
+	time: TimeAnswer,
+): RouteLevel {
+	const timeScore = TIME_SCORE[time];
+	return LEVELS[walker ? Math.min(WALKER_SCORE[walker], timeScore) : timeScore];
 }
