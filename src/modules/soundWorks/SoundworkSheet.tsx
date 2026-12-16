@@ -20,6 +20,7 @@ import Svg, { Path, Polygon, Rect } from "react-native-svg";
 import Waveform from "./Waveform";
 import { dismissActiveSoundwork } from "./activeSoundwork";
 import type { SoundworkMapItem } from "./types";
+import { YELLOW } from "@/modules/onboarding/components/OnboardingUI";
 import ProximityIndicator from "@/modules/zones/ProximityIndicator";
 
 /** How much of the screen the sheet covers when open. */
@@ -324,7 +325,7 @@ export default function SoundworkSheet({
 							onPress={dismissActiveSoundwork}
 							style={styles.closeButton}
 							accessibilityRole="button"
-							accessibilityLabel="Close soundwork"
+							accessibilityLabel="Geluidswerk sluiten"
 							hitSlop={8}
 						>
 							<Svg width={15} height={15} viewBox="0 0 16 16">
@@ -349,7 +350,7 @@ export default function SoundworkSheet({
 							onPress={() => skipBy(-SKIP_SECONDS)}
 							style={styles.skipButton}
 							accessibilityRole="button"
-							accessibilityLabel={`Back ${SKIP_SECONDS} seconds`}
+							accessibilityLabel={`${SKIP_SECONDS} seconden terug`}
 							hitSlop={8}
 						>
 							<SkipIcon direction="back" />
@@ -359,7 +360,7 @@ export default function SoundworkSheet({
 							onPress={togglePlayback}
 							style={styles.playButton}
 							accessibilityRole="button"
-							accessibilityLabel={status.playing ? "Pause" : "Play"}
+							accessibilityLabel={status.playing ? "Pauzeren" : "Afspelen"}
 						>
 							{status.playing ? <PauseIcon /> : <PlayIcon />}
 						</Pressable>
@@ -368,7 +369,7 @@ export default function SoundworkSheet({
 							onPress={() => skipBy(SKIP_SECONDS)}
 							style={styles.skipButton}
 							accessibilityRole="button"
-							accessibilityLabel={`Forward ${SKIP_SECONDS} seconds`}
+							accessibilityLabel={`${SKIP_SECONDS} seconden vooruit`}
 							hitSlop={8}
 						>
 							<SkipIcon direction="forward" />
@@ -444,7 +445,7 @@ const styles = StyleSheet.create({
 		left: 0,
 		right: 0,
 		bottom: 0,
-		backgroundColor: "#E8FB6A",
+		backgroundColor: YELLOW,
 		borderTopLeftRadius: 32,
 		borderTopRightRadius: 32,
 		paddingHorizontal: 24,

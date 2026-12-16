@@ -4,6 +4,6 @@ import PinActiveSvg from "../../dashboard/components/icons/onboardingIcons/pin_b
 type Props = { active?: boolean; height?: number };
 
 export default function OptionPinIcon({ active = false, height = 30 }: Props) {
-	const Svg = active ? PinActiveSvg : PinSvg;
-	return <Svg width={height * 0.6} height={height} />;
+	const Pin = active ? PinActiveSvg : PinSvg;
+	return <Pin width={height * 0.6} height={height} />;
 }

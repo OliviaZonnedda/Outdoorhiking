@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import ChoiceOption from "../components/ChoiceOption";
+import LineWalker from "../../dashboard/components/icons/lineIcons/onboardingtweedepagina_lijn.svg";
 import { PrimaryButton } from "../components/OnboardingUI";
 import StepScreen from "../components/StepScreen";
 import {
@@ -45,8 +46,17 @@ export default function WalkerPage() {
 	};
 
 	return (
-		<StepScreen step={2} onSkip={skip}>
-			<Text style={styles.title}>Welke stijl spreekt jou het meest aan?</Text>
+		<StepScreen
+			step={2}
+			line={LineWalker}
+			lineTop={0.275}
+			lineWidth={401 / 393}
+			lineAspect={464 / 401}
+			onSkip={skip}
+		>
+			<Text style={styles.title}>
+				{"Welke stijl\nspreekt jou het\nmeest aan?"}
+			</Text>
 			<Text style={styles.subtitle}>
 				Iedereen beleeft geluid op zijn eigen manier. Wat ontdek jij het liefst?
 			</Text>
@@ -72,17 +82,17 @@ export default function WalkerPage() {
 const styles = StyleSheet.create({
 	title: {
 		fontFamily: "Poppins_400Regular",
-		fontSize: 40,
-		lineHeight: 52,
+		fontSize: 42,
+		lineHeight: 50,
 		color: "#000",
 	},
 	subtitle: {
-		marginTop: 20,
+		marginTop: 22,
 		fontFamily: "Poppins_400Regular",
 		fontSize: 16,
 		lineHeight: 24,
 		color: "#000",
 	},
-	options: { marginTop: 32, gap: 16 },
+	options: { marginTop: 36, gap: 12 },
 	spacer: { flex: 1 },
 });

@@ -127,7 +127,7 @@ export function useProximitySoundwork(
 
 				if (permission.status !== "granted") {
 					setStatus("denied");
-					setError("Location permission is needed to play soundworks.");
+					setError("Locatietoegang is nodig om geluidswerken af te spelen.");
 					return;
 				}
 
@@ -175,7 +175,7 @@ export function useProximitySoundwork(
 				if (cancelled) return;
 				setStatus("error");
 				setError(
-					err instanceof Error ? err.message : "Could not track your position.",
+					err instanceof Error ? err.message : "Kon je positie niet volgen.",
 				);
 			}
 		})();

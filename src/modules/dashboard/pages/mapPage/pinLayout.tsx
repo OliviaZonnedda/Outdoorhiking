@@ -11,8 +11,8 @@ const PIN_NEAREST_COUNT = 4;
 /** How far a bubble stays from the screen edge, in px. */
 export const EDGE_MARGIN = 30;
 /** Size of a pin on the map. The pin draws above its tip, which is the anchor. */
-const PIN_WIDTH_PX = 32;
-const PIN_HEIGHT_PX = 53;
+const PIN_WIDTH_PX = 22;
+const PIN_HEIGHT_PX = 42;
 
 /** What the camera reports. `bearing` is optional and defaults to 0. */
 export type MapRegion = {

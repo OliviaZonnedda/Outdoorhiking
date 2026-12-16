@@ -73,7 +73,7 @@ export default function Waveform({
 		<View
 			style={[styles.waveform, { height }]}
 			accessible
-			accessibilityLabel="Waveform"
+			accessibilityLabel="Golfvorm"
 		>
 			{bars.map((bar, index) => (
 				<View

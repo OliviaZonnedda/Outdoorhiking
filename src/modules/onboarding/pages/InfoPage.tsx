@@ -1,14 +1,19 @@
 import { router } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
+import LineInfo from "../../dashboard/components/icons/onboardingIcons/infopage_line.svg";
 import { PrimaryButton } from "../components/OnboardingUI";
 import StepScreen from "../components/StepScreen";
 
 export default function InfoPage() {
 	return (
-		<StepScreen step={1}>
-			<Text style={styles.title}>
-				Welkom bij{"\n"}Outdoor{"\n"}Hiking!
-			</Text>
+		<StepScreen
+			step={1}
+			line={LineInfo}
+			lineTop={0.284}
+			lineWidth={402 / 393}
+			lineAspect={579 / 402}
+		>
+			<Text style={styles.title}>{"Welkom bij\nOutdoor\nHiking!"}</Text>
 			<Text style={styles.text}>
 				Ontdek park Den Brandt op een andere manier, met geluid als jouw gids.
 				Voor we vertrekken, stellen we je enkele korte vragen. Zo kunnen we je
@@ -27,13 +32,13 @@ export default function InfoPage() {
 const styles = StyleSheet.create({
 	title: {
 		fontFamily: "Poppins_400Regular",
-		fontSize: 40,
-		lineHeight: 52,
+		fontSize: 42,
+		lineHeight: 50,
 		color: "#000",
 	},
 	text: {
-		marginTop: 24,
-		maxWidth: 300,
+		marginTop: 52,
+		maxWidth: 295,
 		fontFamily: "Poppins_400Regular",
 		fontSize: 15,
 		lineHeight: 22,

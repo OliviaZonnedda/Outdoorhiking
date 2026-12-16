@@ -21,7 +21,11 @@ export default function RootLayout() {
 
 	// NEW: no navbar anywhere in the onboarding
 	const pathname = usePathname();
-	const hideNavbar = pathname.startsWith("/onboarding");
+	const hideNavbar =
+		pathname === "/" ||
+		pathname.startsWith("/onboarding") ||
+		pathname === "/profileDetail" ||
+		pathname === "/tracking";
 
 	const showLoading = useCallback(() => setStep("loading"), []);
 	const showApp = useCallback(() => setStep("done"), []);

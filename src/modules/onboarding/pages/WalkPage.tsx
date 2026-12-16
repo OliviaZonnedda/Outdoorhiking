@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
 	},
 	pinActive: { backgroundColor: "#111111", transform: [{ scale: 1.15 }] },
 	pinText: { color: "white", fontWeight: "600" },
-	pinTextActive: { color: "#E8FB6A" },
+	pinTextActive: { color: YELLOW },
 	hint: {
 		position: "absolute",
 		top: 96,

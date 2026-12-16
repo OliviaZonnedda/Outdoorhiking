@@ -1,9 +1,9 @@
-<svg width="277" height="531" viewBox="0 0 277 531" fill="none" xmlns="http://www.w3.org/2000/svg">
-<ellipse cx="138.501" cy="461.68" rx="69.2504" ry="69.2515" fill="#D9D9D9"/>
-<line x1="138.751" y1="277.006" x2="138.751" y2="438.593" stroke-width="0.5" stroke="black"/>
-<ellipse cx="138.501" cy="138.503" rx="138.501" ry="138.503" fill="#EDDD55"/>
-<mask id="stroke0_1453_438" fill="white">
-<path d="M277.001 138.503C277.001 214.996 214.993 277.006 138.501 277.006C62.0089 277.006 0 214.996 0 138.503C0 62.0099 62.0089 0 138.501 0C214.993 0 277.001 62.0099 277.001 138.503Z"/>
+<svg width="499" height="948" viewBox="0 0 499 948" fill="none" xmlns="http://www.w3.org/2000/svg">
+<ellipse cx="257.519" cy="822.406" rx="124.601" ry="124.609" fill="white"/>
+<line x1="252.715" y1="498.422" x2="252.715" y2="789.176" stroke-width="7" stroke="black"/>
+<ellipse cx="249.202" cy="249.217" rx="249.202" ry="249.217" fill="black"/>
+<mask id="stroke0_1605_950" fill="white">
+<path d="M498.405 249.217C498.405 386.856 386.833 498.435 249.202 498.435C111.572 498.435 0.000488281 386.856 0.000488281 249.217C0.000488281 111.578 111.572 0 249.202 0C386.833 0 498.405 111.578 498.405 249.217Z"/>
 </mask>
-<ellipse cx="138.501" cy="138.503" rx="138.501" ry="138.503" stroke="black" mask="url(#stroke0_1453_438)"/>
+<ellipse cx="249.202" cy="249.217" rx="249.202" ry="249.217" stroke-width="2" stroke="black" mask="url(#stroke0_1605_950)"/>
 </svg>
