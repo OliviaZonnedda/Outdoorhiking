@@ -109,7 +109,7 @@ export default function WelcomePage() {
 					accessibilityLabel="Start"
 					style={({ pressed }) => [styles.button, pressed && styles.pressed]}
 				>
-					<Text style={styles.buttonText}>Start</Text>
+					<Text style={styles.buttonText}>Start jouw advontuur</Text>
 				</Pressable>
 			</View>
 		</View>
