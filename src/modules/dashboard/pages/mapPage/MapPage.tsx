@@ -37,11 +37,19 @@ import {
 	GeoJSONSource,
 	Layer,
 	Map as MapView,
+	type MapRef,
 	Marker,
 	UserLocation,
 } from "@maplibre/maplibre-react-native";
 import { router } from "expo-router";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import {
+	memo,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {
 	ActivityIndicator,
 	Linking,
@@ -55,8 +63,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../../../../../supabase";
 import PinIcon from "../../components/icons/mapIcons/PinIcon";
 import RelocateIcon from "../../components/icons/mapIcons/RelocateIcon";
-import StatueIcon from "../../components/icons/mapIcons/StatueIcon";
 import EdgeBubble from "./EdgeBubble";
+import MapDesignLayers from "./MapDesignLayers";
+import MapLandmarks from "./MapLandmarks";
 import type { MapStyle } from "./mapStyle";
 import { loadMapStyle } from "./mapStyle";
 import {
@@ -77,6 +86,19 @@ const TRACK_LINE_WIDTH = 6;
 const NO_TRACK_SOUNDWORKS: string[] = [];
 const NO_SOUNDWORKS: SoundworkMapItem[] = [];
 
+/** The base layers the hiker walks on, for the road highlight. */
+const ROAD_LAYERS = ["paths", "roads"];
+/** Pixels around the hiker to look for that road. */
+const ROAD_QUERY_PAD_PX = 8;
+const EMPTY_ROAD: GeoJSON.FeatureCollection = {
+	type: "FeatureCollection",
+	features: [],
+};
+
+/** Where the map opens, unchanged from before: all soundworks in view. */
+const INITIAL_CENTER: LngLat = [4.405312969674075, 51.18288775122403];
+const INITIAL_ZOOM = 16;
+
 /** Roughly the floating navbar's height, so the controls clear it. */
 const NAVBAR_CLEARANCE = 52 + 16;
 
@@ -90,18 +112,11 @@ const LOCATE_ZOOM = 16;
 /** The locate button's own size. */
 const LOCATE_BUTTON_SIZE = 56;
 
-/** The statue badge above the active pin. Set to false to hide it. */
-const SHOW_STATUE_ON_ACTIVE = true;
-
 /** How much the line may bend, so it reads as a walked trail, not a ruler. */
 const CURVE_STEP_M = 6;
 const CURVE_WANDER_M = 9;
 const METERS_PER_DEG_LAT = 110_540;
 const METERS_PER_DEG_LNG_AT_EQUATOR = 111_320;
-
-/** Where the map opens. */
-const INITIAL_CENTER: LngLat = [4.405312969674075, 51.18288775122403];
-const INITIAL_ZOOM = 14;
 
 /** Catmull-Rom point between `p1` and `p2`, with `p0`/`p3` setting the tangents. */
 function splinePoint(
@@ -207,14 +222,9 @@ const SoundworkPin = memo(function SoundworkPin({
 				onPress={() => openSoundwork(sw)}
 				hitSlop={8}
 				accessibilityRole="button"
-				accessibilityLabel={`Open soundwork ${sw.sound_number}: ${sw.title}`}
+				accessibilityLabel={`Open geluidswerk ${sw.sound_number}: ${sw.title}`}
 				style={({ pressed }) => [styles.pinWrap, pressed && styles.pinPressed]}
 			>
-				{isActive && SHOW_STATUE_ON_ACTIVE && (
-					<View style={styles.statueBadge}>
-						<StatueIcon size={26} />
-					</View>
-				)}
 				<PinIcon number={sw.sound_number} active={isActive} />
 			</Pressable>
 		</Marker>
@@ -247,7 +257,11 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 	const [mapStyle, setMapStyle] = useState<MapStyle | null>(null);
 	const [error, setError] = useState("");
 	const [following, setFollowing] = useState(false);
+	const [userRoad, setUserRoad] =
+		useState<GeoJSON.FeatureCollection>(EMPTY_ROAD);
 	const cameraRef = useRef<CameraRef>(null);
+	const mapRef = useRef<MapRef>(null);
+	const roadRequest = useRef(0);
 
 	// What the camera sees, and the real size of the map area.
 	const window = useWindowDimensions();
@@ -374,6 +388,78 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 		addSessionDistance(distanceInMeters(previous, position));
 	}, [position]);
 
+	// The road under the hiker turns black: ask the map which road lies at the
+	// hiker's screen point, then draw every piece that has the same name.
+	const highlightRoadUnder = useCallback(async (coords: LngLat) => {
+		const map = mapRef.current;
+		if (!map) return;
+
+		const request = roadRequest.current + 1;
+		roadRequest.current = request;
+
+		try {
+			const point = await map.project(coords);
+			const pad = ROAD_QUERY_PAD_PX;
+			const nearby = await map.queryRenderedFeatures(
+				[
+					[point[0] - pad, point[1] - pad],
+					[point[0] + pad, point[1] + pad],
+				],
+				{ layers: ROAD_LAYERS },
+			);
+			if (request !== roadRequest.current) return;
+
+			const isLine = (
+				feature: GeoJSON.Feature,
+			): feature is GeoJSON.Feature<
+				GeoJSON.LineString | GeoJSON.MultiLineString
+			> =>
+				feature.geometry?.type === "LineString" ||
+				feature.geometry?.type === "MultiLineString";
+
+			const road = nearby.find(isLine);
+			if (!road) {
+				setUserRoad(EMPTY_ROAD);
+				return;
+			}
+
+			// Vector tiles cut a road into pieces, so take all pieces with the same name.
+			const { name, class: roadClass } = road.properties ?? {};
+			let pieces: GeoJSON.Feature[] = [road];
+			if (name) {
+				const all = await map.queryRenderedFeatures({
+					layers: ROAD_LAYERS,
+				});
+				if (request !== roadRequest.current) return;
+				const matching = all.filter(
+					(feature) =>
+						isLine(feature) &&
+						feature.properties?.name === name &&
+						feature.properties?.class === roadClass,
+				);
+				if (matching.length > 0) pieces = matching;
+			}
+
+			setUserRoad({
+				type: "FeatureCollection",
+				features: pieces.map((feature) => ({
+					type: "Feature",
+					properties: {},
+					geometry: feature.geometry,
+				})),
+			});
+		} catch {
+			// The map is not ready yet: keep the previous highlight.
+		}
+	}, []);
+
+	useEffect(() => {
+		if (!position) return;
+		// The highlight updates state only after the map query resolves.
+		// eslint-disable-next-line react-hooks/set-state-in-effect
+		highlightRoadUnder([position.lng, position.lat]);
+	}, [position, highlightRoadUnder]);
+
 	const trackLine = useMemo<GeoJSON.Feature<GeoJSON.LineString> | null>(() => {
 		const byId = new Map(soundworks.map((sw) => [sw.id, sw]));
 		const stops = trackSoundworkIds
@@ -442,7 +528,7 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 		resetActiveSoundwork();
 		dismissFinishedSession();
 		setActiveTrack(null);
-		router.replace("/");
+		router.replace("/map");
 	};
 
 	return (
@@ -458,12 +544,15 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 			}}
 		>
 			<MapView
+				ref={mapRef}
 				style={styles.map}
 				mapStyle={mapStyle}
 				onRegionDidChange={(event) => {
 					// Remember the camera, for the pin rules.
 					const { center, zoom, bearing } = event.nativeEvent;
 					setRegion({ center: [center[0], center[1]], zoom, bearing });
+					// Tiles may only be ready once the camera settles: check the road again.
+					if (position) highlightRoadUnder([position.lng, position.lat]);
 				}}
 				attributionPosition={{ bottom: -20, right: 8 }}
 				logoPosition={{ bottom: -20, left: 8 }}
@@ -485,6 +574,9 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 				{/* Client map image + coloured zones, under everything below. */}
 				<ZoneLayers zones={zones} overlay={mapOverlay} />
 
+				{/* Park ponds, forest trees and the road under the hiker. */}
+				<MapDesignLayers userRoad={userRoad} />
+
 				{/* The hiker's own position, turned towards where the phone points. */}
 				<UserLocation animated accuracy heading />
 
@@ -502,6 +594,9 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 						/>
 					</GeoJSONSource>
 				)}
+
+				{/* Landmarks of the park. */}
+				<MapLandmarks zoom={region.zoom} />
 
 				{/* Only the pins the layout keeps. */}
 				{pins.map((sw) => (
@@ -590,9 +685,9 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 						onPress={endWalk}
 						hitSlop={8}
 						accessibilityRole="button"
-						accessibilityLabel="Eindig track"
+						accessibilityLabel="Beëindig track"
 					>
-						<Text style={styles.endButtonText}>Eindig track</Text>
+						<Text style={styles.endButtonText}>Beëindig track</Text>
 					</Pressable>
 				</View>
 			)}
@@ -620,7 +715,9 @@ function MapScreen({ onRetryLocation }: { onRetryLocation: () => void }) {
 						]}
 						onPress={paused ? resumeTrackSession : pauseTrackSession}
 						accessibilityRole="button"
-						accessibilityLabel={paused ? "Start track" : "Stop track"}
+						accessibilityLabel={
+							paused ? "Hervat wandeling" : "Pauzeer wandeling"
+						}
 					>
 						<Text style={styles.circleButtonText}>
 							{paused ? "Start" : "Pauzeer"}
@@ -721,17 +818,6 @@ const styles = StyleSheet.create({
 	container: { flex: 1 },
 	map: { flex: 1 },
 	pinWrap: { alignItems: "center" },
-	statueBadge: {
-		width: 40,
-		height: 40,
-		borderRadius: 20,
-		backgroundColor: "#fff",
-		borderWidth: 1.5,
-		borderColor: "#000",
-		alignItems: "center",
-		justifyContent: "center",
-		marginBottom: 4,
-	},
 	pinPressed: { opacity: 0.75 },
 	hint: {
 		position: "absolute",

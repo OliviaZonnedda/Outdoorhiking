@@ -7,6 +7,7 @@ import {
 	Platform,
 	StyleSheet,
 } from "react-native";
+import { YELLOW } from "@/modules/onboarding/components/OnboardingUI";
 import LogoIcon from "../components/icons/navbarIcons/logoIcon";
 
 type Props = { onFinish: () => void };
@@ -74,7 +75,7 @@ const styles = StyleSheet.create({
 		flex: 1,
 		justifyContent: "center",
 		alignItems: "center",
-		backgroundColor: "#fff87b",
+		backgroundColor: YELLOW,
 	},
 	content: { alignItems: "center" },
 	title: {

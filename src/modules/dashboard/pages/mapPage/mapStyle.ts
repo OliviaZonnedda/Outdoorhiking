@@ -1,3 +1,4 @@
+import { YELLOW } from "@/modules/onboarding/components/OnboardingUI";
 import type { Map } from "@maplibre/maplibre-react-native";
 import type { ComponentProps } from "react";
 
@@ -12,8 +13,8 @@ export const COLORS = {
 	water: "#d6d6f3",
 	waterEdge: "#b4b4de",
 	parkFill: "#fffffa",
-	parkLine: "#F2FE76",
-	path: "#F2FE76",
+	parkLine: YELLOW,
+	path: YELLOW,
 	pathHalo: "#FFFFFF",
 	road: "#efefef",
 	roadCasing: "#d5d5d5",

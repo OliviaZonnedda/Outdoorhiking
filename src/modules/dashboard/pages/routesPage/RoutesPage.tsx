@@ -1,3 +1,9 @@
+import { YELLOW } from "@/modules/onboarding/components/OnboardingUI";
+import OptionPinIcon from "@/modules/onboarding/components/OptionPinIcon";
+import { setActiveTrack } from "@/modules/tracks/activeTrack";
+import { startTrackSession } from "@/modules/tracks/trackSession";
+import { TRACK_COLUMNS } from "@/modules/tracks/types";
+import type { Track, TrackCategory } from "@/modules/tracks/types";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import {
@@ -6,17 +12,17 @@ import {
 	ScrollView,
 	StyleSheet,
 	Text,
+	useWindowDimensions,
 	View,
 } from "react-native";
 import {
 	SafeAreaView,
 	useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { setActiveTrack } from "@/modules/tracks/activeTrack";
-import { startTrackSession } from "@/modules/tracks/trackSession";
-import { TRACK_COLUMNS } from "@/modules/tracks/types";
-import type { Track, TrackCategory } from "@/modules/tracks/types";
 import { supabase } from "../../../../../supabase";
+import LocationSvg from "../../components/icons/distance_pin.svg";
+import ClockSvg from "../../components/icons/klok_icon.svg";
+import LineChooseWalk from "../../components/icons/lineIcons/kiesjewandeling_lijn.svg";
 
 const CATEGORIES: { value: TrackCategory; label: string }[] = [
 	{ value: "short", label: "Kort" },
@@ -26,11 +32,64 @@ const CATEGORIES: { value: TrackCategory; label: string }[] = [
 
 const DEFAULT_CATEGORY: TrackCategory = "medium";
 
-/** Roughly the floating navbar's height, so the Start button clears it. */
-const NAVBAR_CLEARANCE = 52 + 16;
+/** Ruimte onder de Start-knop voor de zwevende navbar. */
+const NAVBAR_CLEARANCE = 90;
+/** De lijn-SVG heeft een viewBox van 393 x 437. */
+const LINE_RATIO = 437 / 393;
+const LINE_TOP = 0.273;
+
+function RouteCard({
+	track,
+	selected,
+	onPress,
+}: {
+	track: Track;
+	selected: boolean;
+	onPress: () => void;
+}) {
+	const categoryLabel =
+		CATEGORIES.find((option) => option.value === track.distance)?.label ?? "";
+
+	return (
+		<Pressable
+			style={({ pressed }) => [
+				styles.card,
+				selected && styles.cardSelected,
+				pressed && styles.pressed,
+			]}
+			onPress={onPress}
+			accessibilityRole="button"
+			accessibilityState={{ selected }}
+		>
+			<View style={styles.cardPin}>
+				<OptionPinIcon active={selected} height={34} />
+			</View>
+
+			<View style={styles.cardTexts}>
+				<Text style={styles.cardTitle}>{track.name}</Text>
+
+				<View style={styles.meta}>
+					<View style={styles.metaItem}>
+						<ClockSvg width={11} height={11} />
+						<Text style={styles.metaText}>± {track.duration_min} min.</Text>
+					</View>
+					<View style={styles.metaItem}>
+						<LocationSvg width={12} height={12} />
+						<Text style={styles.metaText}>{categoryLabel}</Text>
+					</View>
+				</View>
+
+				{track.description ? (
+					<Text style={styles.cardText}>{track.description}</Text>
+				) : null}
+			</View>
+		</Pressable>
+	);
+}
 
 export default function RoutesPage() {
 	const insets = useSafeAreaInsets();
+	const { width, height } = useWindowDimensions();
 	const [tracks, setTracks] = useState<Track[]>([]);
 	const [category, setCategory] = useState<TrackCategory>(DEFAULT_CATEGORY);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -51,179 +110,199 @@ export default function RoutesPage() {
 
 	const visible = tracks.filter((track) => track.distance === category);
 	const selectedTrack = tracks.find((track) => track.id === selectedId) ?? null;
+	const lineHeight = width * LINE_RATIO;
 
 	const toggleSelected = (id: string) => {
 		setSelectedId((current) => (current === id ? null : id));
 	};
 
 	return (
-		<SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-			<View style={styles.header}>
-				<Text style={styles.title}>Type Routes</Text>
+		<View style={styles.container}>
+			<View
+				style={[styles.lineWrap, { top: height * LINE_TOP }]}
+				pointerEvents="none"
+			>
+				<LineChooseWalk width={width} height={lineHeight} />
 			</View>
 
-			<View style={styles.filters}>
-				{CATEGORIES.map((option) => {
-					const isPicked = option.value === category;
+			<SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+				<View style={styles.header}>
+					<Text style={styles.title}>{"Kies je\nwandeling"}</Text>
+				</View>
 
-					return (
-						<Pressable
-							key={option.value}
-							style={[styles.pill, isPicked && styles.pillActive]}
-							onPress={() => setCategory(option.value)}
-							accessibilityRole="button"
-							accessibilityState={{ selected: isPicked }}
-						>
-							<Text
-								style={[styles.pillText, isPicked && styles.pillTextActive]}
-							>
-								{option.label}
-							</Text>
-						</Pressable>
-					);
-				})}
-			</View>
-
-			{loading ? (
-				<ActivityIndicator style={styles.loading} />
-			) : (
-				<ScrollView
-					contentContainerStyle={styles.list}
-					showsVerticalScrollIndicator={false}
-				>
-					{error !== "" && <Text style={styles.error}>{error}</Text>}
-
-					{visible.map((track) => {
-						const isSelected = track.id === selectedId;
+				<View style={styles.filters}>
+					{CATEGORIES.map((option) => {
+						const isPicked = option.value === category;
 
 						return (
 							<Pressable
-								key={track.id}
-								style={({ pressed }) => [
-									styles.card,
-									isSelected && styles.cardSelected,
-									pressed && styles.pressed,
-								]}
-								onPress={() => toggleSelected(track.id)}
+								key={option.value}
+								style={[styles.pill, isPicked && styles.pillActive]}
+								onPress={() => setCategory(option.value)}
 								accessibilityRole="button"
-								accessibilityState={{ selected: isSelected }}
+								accessibilityState={{ selected: isPicked }}
 							>
-								<Text style={styles.cardTitle}>{track.name}</Text>
-								<Text style={styles.cardMeta}>{track.duration_min} min</Text>
+								<Text
+									style={[styles.pillText, isPicked && styles.pillTextActive]}
+								>
+									{option.label}
+								</Text>
 							</Pressable>
 						);
 					})}
+				</View>
 
-					{error === "" && visible.length === 0 && (
-						<Text style={styles.empty}>Nog geen routes in deze categorie.</Text>
-					)}
-				</ScrollView>
-			)}
-
-			<View
-				style={[
-					styles.footer,
-					{ paddingBottom: insets.bottom + NAVBAR_CLEARANCE + 6 },
-				]}
-			>
-				<Pressable
-					style={({ pressed }) => [
-						styles.start,
-						selectedId ? styles.startReady : styles.startLocked,
-						pressed && selectedId ? styles.pressed : null,
-					]}
-					disabled={!selectedTrack}
-					onPress={() => {
-						if (!selectedTrack) return;
-						setActiveTrack(selectedTrack);
-						startTrackSession(selectedTrack);
-						router.push("/map");
-					}}
-					accessibilityRole="button"
-					accessibilityState={{ disabled: !selectedId }}
-				>
-					<Text
-						style={[
-							styles.startText,
-							selectedId ? styles.startTextReady : styles.startTextLocked,
-						]}
+				{loading ? (
+					<ActivityIndicator style={styles.loading} />
+				) : (
+					<ScrollView
+						contentContainerStyle={styles.list}
+						showsVerticalScrollIndicator={false}
 					>
-						Start
-					</Text>
-				</Pressable>
-			</View>
-		</SafeAreaView>
+						{error !== "" && <Text style={styles.error}>{error}</Text>}
+
+						{visible.map((track) => {
+							const isSelected = track.id === selectedId;
+
+							return (
+								<RouteCard
+									key={track.id}
+									track={track}
+									selected={isSelected}
+									onPress={() => toggleSelected(track.id)}
+								/>
+							);
+						})}
+
+						{error === "" && visible.length === 0 && (
+							<Text style={styles.empty}>Nog geen routes in deze categorie.</Text>
+						)}
+					</ScrollView>
+				)}
+
+				<View
+					style={[
+						styles.footer,
+						{ paddingBottom: insets.bottom + NAVBAR_CLEARANCE },
+					]}
+				>
+					<Pressable
+						style={({ pressed }) => [
+							styles.start,
+							selectedId ? styles.startReady : styles.startLocked,
+							pressed && selectedId ? styles.pressed : null,
+						]}
+						disabled={!selectedTrack}
+						onPress={() => {
+							if (!selectedTrack) return;
+							setActiveTrack(selectedTrack);
+							startTrackSession(selectedTrack);
+							router.push("/map");
+						}}
+						accessibilityRole="button"
+						accessibilityState={{ disabled: !selectedId }}
+					>
+						<Text
+							style={[
+								styles.startText,
+								selectedId ? styles.startTextReady : styles.startTextLocked,
+							]}
+						>
+							Start
+						</Text>
+					</Pressable>
+				</View>
+			</SafeAreaView>
+		</View>
 	);
 }
 
 const styles = StyleSheet.create({
 	container: { flex: 1, backgroundColor: "#fff" },
+	safe: { flex: 1 },
+	lineWrap: { position: "absolute", left: 0, right: 0 },
 	pressed: { opacity: 0.75 },
 	header: {
-		flexDirection: "row",
-		alignItems: "center",
-		justifyContent: "space-between",
-		paddingHorizontal: 24,
-		paddingTop: 20,
+		paddingHorizontal: 20,
+		paddingTop: 58,
 	},
 	title: {
-		fontFamily: "Poppins_700Bold_Italic",
-		fontSize: 38,
+		fontFamily: "Poppins_400Regular",
+		fontSize: 42,
+		lineHeight: 50,
 		color: "#000",
 	},
-	close: {
-		width: 56,
-		height: 56,
-		borderRadius: 28,
-		borderWidth: 1.5,
+	filters: {
+		flexDirection: "row",
+		gap: 12,
+		paddingHorizontal: 20,
+		marginTop: 24,
+	},
+	pill: {
+		flex: 1,
+		height: 34,
+		borderRadius: 17,
+		borderWidth: 1,
 		borderColor: "#000",
 		alignItems: "center",
 		justifyContent: "center",
 		backgroundColor: "#fff",
 	},
-	closeText: { fontSize: 22, color: "#000" },
-	filters: {
-		flexDirection: "row",
-		gap: 10,
-		paddingHorizontal: 24,
-		marginTop: 28,
-	},
-	pill: {
-		flex: 1,
-		paddingVertical: 10,
-		borderRadius: 24,
-		borderWidth: 1.5,
-		borderColor: "#000",
-		alignItems: "center",
-		backgroundColor: "#fff",
-	},
 	pillActive: { backgroundColor: "#000" },
 	pillText: {
-		fontFamily: "Poppins_700Bold_Italic",
-		fontSize: 18,
+		fontFamily: "Poppins_600SemiBold",
+		fontSize: 14,
 		color: "#000",
 	},
 	pillTextActive: { color: "#fff" },
 	loading: { flex: 1 },
-	list: { padding: 24, gap: 16 },
-	card: {
-		borderRadius: 30,
-		borderWidth: 1.5,
-		borderColor: "#000",
-		paddingVertical: 18,
-		paddingHorizontal: 24,
-		gap: 2,
-		backgroundColor: "#fff",
+	list: {
+		paddingHorizontal: 20,
+		paddingTop: 46,
+		paddingBottom: 12,
+		gap: 20,
 	},
-	cardSelected: { backgroundColor: "#E8FB6A", borderColor: "#E8FB6A" },
+	card: {
+		flexDirection: "row",
+		alignItems: "center",
+		minHeight: 88,
+		borderRadius: 44,
+		borderWidth: 1,
+		borderColor: "#000",
+		backgroundColor: "#fff",
+		paddingLeft: 20,
+		paddingRight: 16,
+		paddingVertical: 14,
+		gap: 16,
+	},
+	cardSelected: {
+		backgroundColor: YELLOW,
+		borderColor: YELLOW,
+	},
+	cardPin: { width: 22, alignItems: "center" },
+	cardTexts: { flex: 1 },
 	cardTitle: {
 		fontFamily: "Poppins_600SemiBold",
-		fontSize: 18,
+		fontSize: 17,
 		color: "#000",
 	},
-	cardMeta: {
+	meta: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 14,
+		marginTop: 3,
+	},
+	metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
+	metaText: {
 		fontFamily: "Poppins_400Regular",
-		fontSize: 15,
+		fontSize: 10,
+		color: "#000",
+	},
+	cardText: {
+		marginTop: 6,
+		fontFamily: "Poppins_400Regular",
+		fontSize: 10,
+		lineHeight: 14,
 		color: "#000",
 	},
 	empty: {
@@ -236,16 +315,16 @@ const styles = StyleSheet.create({
 		fontSize: 15,
 		color: "#b00020",
 	},
-	footer: { paddingHorizontal: 24 },
+	footer: { paddingHorizontal: 20 },
 	start: {
-		height: 56,
-		borderRadius: 28,
+		height: 50,
+		borderRadius: 25,
 		alignItems: "center",
 		justifyContent: "center",
 	},
 	startReady: { backgroundColor: "#000" },
 	startLocked: { backgroundColor: "#e6e6e6" },
-	startText: { fontFamily: "Poppins_600SemiBold", fontSize: 18 },
+	startText: { fontFamily: "Poppins_400Regular", fontSize: 18 },
 	startTextReady: { color: "#fff" },
 	startTextLocked: { color: "#9a9a9a" },
 });

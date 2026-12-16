@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Animated, Platform, StyleSheet } from "react-native";
+import { YELLOW } from "@/modules/onboarding/components/OnboardingUI";
 import { Image } from "expo-image";
 
 type Props = { onFinish: () => void };
@@ -48,6 +49,6 @@ export default function LoadingAnimation({ onFinish }: Props) {
 }
 
 const styles = StyleSheet.create({
-	container: { flex: 1, backgroundColor: "#fff87b" },
+	container: { flex: 1, backgroundColor: YELLOW },
 	fill: { flex: 1 },
 });

@@ -7,6 +7,9 @@ import ProfileIcon from "./icons/navbarIcons/ProfileIcon";
 import RoutesIcon from "./icons/navbarIcons/RoutesIcon";
 /**import { Ionicons } from "@react-native-vector-icons/ionicons";*/
 
+/** Alle navbar-iconen even groot. */
+const NAV_ICON_SIZE = 28;
+
 // paths: every route where this tab should count as "active"
 const links = [
 	{ label: "Map", href: "/map", paths: ["/map"], Icon: MapIcon },
@@ -46,7 +49,7 @@ export default function Navbar() {
 							accessibilityLabel={link.label}
 							accessibilityState={{ selected: active }}
 						>
-							<link.Icon active={active} />
+							<link.Icon active={active} size={NAV_ICON_SIZE} />
 						</Pressable>
 					);
 				})}

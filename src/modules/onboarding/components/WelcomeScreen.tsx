@@ -25,19 +25,26 @@ export default function WelcomeScreen({
 
 	onSecretLongPress,
 }: Props) {
-	const { width, height } = useWindowDimensions();
+	const { width } = useWindowDimensions();
 	const insets = useSafeAreaInsets();
 	const s = width / FRAME_W;
+	// De lijn staat op het ontwerp iets rechts van het midden.
+	const lineWidth = width * 0.94;
+	const lineHeight = lineWidth * (819 / 352);
+	// "Outdoor" is het breedste woord van de titel. Verklein de titel als het
+	// niet binnen het scherm past, anders vallen de letters rechts weg.
+	const titleSize = Math.min(96 * s, (width - 60 * s) / 4.05);
+	// Poppins heeft lange staarten (g, j, p). Te weinig regelhoogte snijdt ze af.
+	const titleLineHeight = titleSize * 1.24;
 
 	return (
 		<View style={styles.screen}>
 			{/* De doorlopende lijn, achter de tekst */}
-			<View style={StyleSheet.absoluteFill} pointerEvents="none">
-				<LineWelcome
-					width={width}
-					height={height}
-					preserveAspectRatio="xMidYMid slice"
-				/>
+			<View
+				style={[styles.lineWrap, { left: width * 0.105 }]}
+				pointerEvents="none"
+			>
+				<LineWelcome width={lineWidth} height={lineHeight} />
 			</View>
 
 			<View
@@ -50,7 +57,12 @@ export default function WelcomeScreen({
 					allowFontScaling={false}
 					style={[
 						styles.title,
-						{ fontSize: 96 * s, lineHeight: 92 * s, letterSpacing: -2 * s },
+						{
+							fontSize: titleSize,
+							lineHeight: titleLineHeight,
+							letterSpacing: -2 * s,
+							paddingBottom: 4 * s,
+						},
 					]}
 				>
 					{"Out\ndoor\nHiking"}
@@ -59,7 +71,7 @@ export default function WelcomeScreen({
 				<Text
 					style={[
 						styles.tagline,
-						{ marginTop: 24 * s, fontSize: 24 * s, lineHeight: 28 * s },
+						{ marginTop: 14 * s, fontSize: 24 * s, lineHeight: 28 * s },
 					]}
 				>
 					With Sound
@@ -79,7 +91,7 @@ export default function WelcomeScreen({
 					<Text
 						style={[styles.credit, { fontSize: 10 * s, lineHeight: 14 * s }]}
 					>
-						Met steun van de Vlaamse gemeenschap & stad Antwerpen
+						Met steun van de Vlaamse Gemeenschap & Stad Antwerpen
 					</Text>
 				</Pressable>
 			</View>
@@ -105,6 +117,7 @@ export default function WelcomeScreen({
 
 const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: YELLOW },
+	lineWrap: { position: "absolute", top: 0 },
 	title: { fontFamily: "Poppins_400Regular", color: "#000" },
 	tagline: { fontFamily: "Poppins_400Regular", color: "#000" },
 	sub: { fontFamily: "Poppins_400Regular", color: "#000" },

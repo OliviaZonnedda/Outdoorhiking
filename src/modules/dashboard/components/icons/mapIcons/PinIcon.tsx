@@ -1,40 +1,40 @@
+import { YELLOW } from "@/modules/onboarding/components/OnboardingUI";
 import { StyleSheet, Text, View } from "react-native";
-import Svg, { Path } from "react-native-svg";
-import { COLORS } from "../../../pages/mapPage/mapStyle";
+import PinActiveSvg from "../onboardingIcons/pin_button_active.svg";
+import PinSvg from "../onboardingIcons/pin_button_nonactive.svg";
 
-/** The pin is drawn in a 32 x 53 box; the tip is the bottom centre. */
-const RATIO = 53 / 32;
-const ACTIVE_SCALE = 1.15;
+/** De exacte verhoudingen van de twee pin-SVG's. */
+const ACTIVE_RATIO = 948 / 499;
+const INACTIVE_RATIO = 956 / 499;
 
 type Props = {
 	number: string | number;
 	active?: boolean;
-	/** Width in px of the normal pin. */
+	/** Breedte in px van de pin. */
 	size?: number;
 };
 
-export default function PinIcon({ number, active = false, size = 32 }: Props) {
-	const width = active ? size * ACTIVE_SCALE : size;
-	const height = width * RATIO;
-	const fill = active ? COLORS.pinActive : COLORS.pinGrey;
+export default function PinIcon({
+	number,
+	active = false,
+	size = 22,
+}: Props) {
+	const Pin = active ? PinActiveSvg : PinSvg;
+	const height = size * (active ? ACTIVE_RATIO : INACTIVE_RATIO);
 
 	return (
-		<View style={{ width, height }}>
-			<Svg width={width} height={height} viewBox="0 0 32 53" fill="none">
-				<Path
-					d="M16 1.5C7.99 1.5 1.5 7.99 1.5 16C1.5 27.5 16 51.5 16 51.5C16 51.5 30.5 27.5 30.5 16C30.5 7.99 24.01 1.5 16 1.5Z"
-					fill={fill}
-					stroke="#ffffff"
-					strokeWidth={2}
-					strokeLinejoin="round"
-				/>
-			</Svg>
+		<View style={{ width: size, height }}>
+			<Pin width={size} height={height} />
 
-			<View style={[styles.head, { width, height: width }]}>
+			{/* Het nummer staat in het ronde hoofd van de pin. */}
+			<View style={[styles.head, { width: size, height: size }]}>
 				<Text
 					style={[
 						styles.number,
-						{ fontSize: width * 0.42, color: active ? "#E8FB6A" : "#ffffff" },
+						{
+							fontSize: size * 0.42,
+							color: active ? YELLOW : "#000000",
+						},
 					]}
 				>
 					{number}
