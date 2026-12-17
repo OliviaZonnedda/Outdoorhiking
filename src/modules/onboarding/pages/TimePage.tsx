@@ -1,50 +1,52 @@
+import { setActiveTrack, useActiveTrack } from "@/modules/tracks/activeTrack";
+import { TRACK_COLUMNS, type Track } from "@/modules/tracks/types";
 import { router } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { supabase } from "../../../../supabase";
 import ChoiceOption from "../components/ChoiceOption";
 import LineTime from "../../dashboard/components/icons/lineIcons/onboardingderdepagina_lijn.svg";
 import { PrimaryButton } from "../components/OnboardingUI";
 import StepScreen from "../components/StepScreen";
-import { setTime, type TimeAnswer, useOnboarding } from "../onboardingStore";
 
-/**
- * De wandeling die je kiest, wordt opgeslagen als het oude tijdsantwoord:
- * kort = niet_veel, middel = gemiddeld, lang = best_veel.
- */
-const WALKS: {
-	value: TimeAnswer;
-	title: string;
-	minutes: string;
-	distance: string;
-	text: string;
-}[] = [
-	{
-		value: "niet_veel",
-		title: "De David",
-		minutes: "± 10 min.",
-		distance: "900 m",
-		text: "Volg de weg waar het standbeeld van David rust.",
-	},
-	{
-		value: "gemiddeld",
-		title: "Klanken in het groen",
-		minutes: "± 15 min.",
-		distance: "1.2 km",
-		text: "Een wandeling waarbij je meer tijd neemt in het landschap.",
-	},
-	{
-		value: "best_veel",
-		title: "Gulden Spoorweg",
-		minutes: "± 25 min.",
-		distance: "3 km",
-		text: "Volg de weg naar het gouden pad",
-	},
-];
+const DISTANCE_LABELS: Record<Track["distance"], string> = {
+	short: "Kort",
+	medium: "Gemiddeld",
+	long: "Lang",
+};
 
 export default function TimePage() {
-	const { time } = useOnboarding();
+	const selectedTrack = useActiveTrack();
+	const [tracks, setTracks] = useState<Track[]>([]);
+	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState("");
+
+	// The 3 newest walks from the database.
+	useEffect(() => {
+		let cancelled = false;
+
+		supabase
+			.from("tracks")
+			.select(TRACK_COLUMNS)
+			.order("created_at", { ascending: false })
+			.limit(3)
+			.then(({ data, error: loadError }) => {
+				if (cancelled) return;
+				if (loadError || !data) {
+					setError(loadError?.message ?? "Kon de wandelingen niet laden.");
+				} else {
+					setTracks(data as Track[]);
+				}
+				setLoading(false);
+			});
+
+		return () => {
+			cancelled = true;
+		};
+	}, []);
 
 	const next = () => {
-		if (!time) return;
+		if (!selectedTrack) return;
 		router.push("/onboarding/result");
 	};
 
@@ -59,22 +61,31 @@ export default function TimePage() {
 		>
 			<Text style={styles.title}>{"Kies je\nwandeling"}</Text>
 
+			{loading && <ActivityIndicator style={styles.loading} />}
+			{!loading && error !== "" && <Text style={styles.error}>{error}</Text>}
+			{!loading && error === "" && tracks.length === 0 && (
+				<Text style={styles.error}>Nog geen wandelingen gevonden.</Text>
+			)}
+
 			<View style={styles.options}>
-				{WALKS.map((walk) => (
+				{tracks.map((track) => (
 					<ChoiceOption
-						key={walk.value}
+						key={track.id}
 						pill
-						title={walk.title}
-						text={walk.text}
-						meta={{ minutes: walk.minutes, distance: walk.distance }}
-						selected={time === walk.value}
-						onPress={() => setTime(walk.value)}
+						title={track.name}
+						text={track.description ?? ""}
+						meta={{
+							minutes: `± ${track.duration_min} min.`,
+							distance: DISTANCE_LABELS[track.distance],
+						}}
+						selected={selectedTrack?.id === track.id}
+						onPress={() => setActiveTrack(track)}
 					/>
 				))}
 			</View>
 
 			<View style={styles.spacer} />
-			<PrimaryButton label="Volgende" onPress={next} disabled={!time} />
+			<PrimaryButton label="Volgende" onPress={next} disabled={!selectedTrack} />
 		</StepScreen>
 	);
 }
@@ -85,6 +96,13 @@ const styles = StyleSheet.create({
 		fontSize: 42,
 		lineHeight: 50,
 		color: "#000",
+	},
+	loading: { marginTop: 32 },
+	error: {
+		marginTop: 24,
+		fontFamily: "Poppins_400Regular",
+		fontSize: 14,
+		color: "#b00020",
 	},
 	options: { marginTop: 52, gap: 12 },
 	spacer: { flex: 1 },
