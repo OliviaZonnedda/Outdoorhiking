@@ -22,7 +22,7 @@ const WALKS: {
 		title: "De David",
 		minutes: "± 10 min.",
 		distance: "900 m",
-		text: "Volg de weg waar het standbeeld van David rust.",
+		text: "Volg de weg waar het standbeeld rust van David",
 	},
 	{
 		value: "gemiddeld",
@@ -49,14 +49,7 @@ export default function TimePage() {
 	};
 
 	return (
-		<StepScreen
-			step={3}
-			line={LineTime}
-			lineTop={0.363}
-			lineWidth={402 / 393}
-			lineAspect={425 / 402}
-			onBack={() => router.back()}
-		>
+		<StepScreen step={3} line={LineTime} onBack={() => router.back()}>
 			<Text style={styles.title}>{"Kies je\nwandeling"}</Text>
 
 			<View style={styles.options}>
@@ -83,7 +76,7 @@ const styles = StyleSheet.create({
 	title: {
 		fontFamily: "Poppins_400Regular",
 		fontSize: 42,
-		lineHeight: 50,
+		lineHeight: 46,
 		color: "#000",
 	},
 	options: { marginTop: 52, gap: 12 },
