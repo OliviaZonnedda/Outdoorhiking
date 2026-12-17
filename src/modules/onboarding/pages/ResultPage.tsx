@@ -1,4 +1,5 @@
-import { setActiveTrack } from "@/modules/tracks/activeTrack";
+import { useActiveTrack } from "@/modules/tracks/activeTrack";
+import type { Track } from "@/modules/tracks/types";
 import { Redirect, router } from "expo-router";
 import { useEffect, useState } from "react";
 import {
@@ -20,41 +21,12 @@ import {
 	PrimaryButton,
 	YELLOW,
 } from "../components/OnboardingUI";
-import {
-	completeOnboarding,
-	type TimeAnswer,
-	useOnboarding,
-} from "../onboardingStore";
+import { completeOnboarding } from "../onboardingStore";
 
-type ActiveTrack = NonNullable<Parameters<typeof setActiveTrack>[0]>;
-
-type Walk = {
-	title: string;
-	minutes: string;
-	distance: string;
-	text: string;
-};
-
-/** Dezelfde drie wandelingen die op de tijdkeuze-pagina getoond worden. */
-const WALKS: Record<TimeAnswer, Walk> = {
-	niet_veel: {
-		title: "De David",
-		minutes: "± 10 min.",
-		distance: "900 m",
-		text: "Volg de weg waar het standbeeld van David rust.",
-	},
-	gemiddeld: {
-		title: "Klanken in het groen",
-		minutes: "± 15 min.",
-		distance: "1.2 km",
-		text: "Een wandeling waarbij je meer tijd neemt in het landschap.",
-	},
-	best_veel: {
-		title: "Gulden Spoorweg",
-		minutes: "± 25 min.",
-		distance: "3 km",
-		text: "Volg de weg naar het gouden pad",
-	},
+const DISTANCE_LABELS: Record<Track["distance"], string> = {
+	short: "Kort",
+	medium: "Gemiddeld",
+	long: "Lang",
 };
 
 /** De lijn-SVG heeft een viewBox van 401 x 445 en is ontworpen op 393 breed. */
@@ -78,67 +50,43 @@ function BackArrow() {
 }
 
 export default function ResultPage() {
-	const { time } = useOnboarding();
+	const track = useActiveTrack();
 	const { width, height } = useWindowDimensions();
-	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState("");
 	const [soundworkCount, setSoundworkCount] = useState<number | null>(null);
 
-	const walk = time ? WALKS[time] : null;
-
-	// Tel de kunstwerken van de gekozen wandeling, als die in de database staat.
+	// Tel de geluidswerken van de gekozen wandeling.
 	useEffect(() => {
-		if (!walk) return;
+		if (!track) return;
 
 		let cancelled = false;
 
-		(async () => {
-			const { data: trackRows } = await supabase
-				.from("tracks")
-				.select("id")
-				.ilike("name", walk.title)
-				.limit(1);
-			const trackId = (trackRows?.[0] as { id: string } | undefined)?.id;
-			if (cancelled || !trackId) return;
-
-			const { count } = await supabase
-				.from("track_soundworks")
-				.select("*", { count: "exact", head: true })
-				.eq("track_id", trackId);
-			if (!cancelled && typeof count === "number") setSoundworkCount(count);
-		})();
+		supabase
+			.from("track_soundworks")
+			.select("*", { count: "exact", head: true })
+			.eq("track_id", track.id)
+			.then(({ count }) => {
+				if (!cancelled && typeof count === "number") setSoundworkCount(count);
+			});
 
 		return () => {
 			cancelled = true;
 		};
-	}, [walk]);
+	}, [track]);
 
-	if (!walk) return <Redirect href="/onboarding/time" />;
+	if (!track) return <Redirect href="/onboarding/time" />;
 
+	const walk = {
+		title: track.name,
+		minutes: `± ${track.duration_min} min.`,
+		distance: DISTANCE_LABELS[track.distance],
+		text: track.description ?? "",
+	};
 	const count = soundworkCount ?? FALLBACK_SOUNDWORK_COUNT;
 	const lineWidth = width * LINE_WIDTH_SCALE;
 	const lineHeight = lineWidth * LINE_RATIO;
 
-	const startWalk = async () => {
-		setBusy(true);
-		setError("");
-
-		const { data, error: lookupError } = await supabase
-			.from("tracks")
-			.select("*")
-			.ilike("name", walk.title)
-			.limit(1);
-
-		if (lookupError || !data || data.length === 0) {
-			setError(
-				lookupError?.message ?? `Route "${walk.title}" niet gevonden.`,
-			);
-			setBusy(false);
-			return;
-		}
-
+	const startWalk = () => {
 		completeOnboarding();
-		setActiveTrack(data[0] as ActiveTrack);
 		router.replace("/onboarding/walk");
 	};
 
@@ -201,13 +149,7 @@ export default function ResultPage() {
 
 					<View style={styles.spacer} />
 
-					{error !== "" && <Text style={styles.error}>{error}</Text>}
-
-					<PrimaryButton
-						label="Start jouw wandeling"
-						onPress={startWalk}
-						loading={busy}
-					/>
+					<PrimaryButton label="Start jouw wandeling" onPress={startWalk} />
 				</View>
 			</SafeAreaView>
 		</View>
@@ -292,11 +234,4 @@ const styles = StyleSheet.create({
 	},
 	pinLine: { position: "absolute", right: 0, bottom: 0 },
 	spacer: { flex: 1 },
-	error: {
-		fontFamily: "Poppins_400Regular",
-		fontSize: 13,
-		color: "#b00020",
-		textAlign: "center",
-		marginBottom: 12,
-	},
 });
