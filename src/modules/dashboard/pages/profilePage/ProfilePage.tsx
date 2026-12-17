@@ -3,6 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import {
+	ActivityIndicator,
 	Pressable,
 	ScrollView,
 	StyleSheet,
@@ -16,6 +17,8 @@ import {
 	useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
+import { supabase } from "../../../../../supabase";
+import { getDeviceUserId } from "@/modules/tracks/deviceUser";
 import ClockSvg from "../../components/icons/klok_icon.svg";
 import LocationSvg from "../../components/icons/distance_pin.svg";
 import ProfileActiveSvg from "../../components/icons/navbarIcons/profile_active_icon.svg";
@@ -33,42 +36,42 @@ const LINE_WIDTH_SCALE = (402 / 393) * 1.024;
 const LINE_TOP = 0.364;
 const LINE_LEFT = -0.024;
 
-/**
- * Voorbeelddata voor de klantdemo.
- * TODO (collega): vervang dit door de afgeronde routes van de ingelogde
- * gebruiker uit Supabase (tracks + voortgang van de gebruiker).
- */
-const EXAMPLE_WALKS = [
-	{
-		id: "de-david",
-		title: "De David",
-		minutes: "± 10 min.",
-		distance: "900 m",
-		date: "25/05/2026",
-		text: "Volg de weg waar het standbeeld van David rust.",
-	},
-	{
-		id: "klanken-in-het-groen",
-		title: "Klanken in het groen",
-		minutes: "± 15 min.",
-		distance: "1.2 km",
-		date: "9/07/2026",
-		text: "Een wandeling waarbij je meer tijd neemt in het landschap.",
-	},
-];
-
-/**
- * Voorbeeldcijfers voor de klantdemo.
- * TODO (collega): haal de echte cijfers op:
- * - wandelingen: aantal afgeronde routes van de gebruiker
- * - geluidswerken: totaal aantal beluisterde geluidswerken
- * - km: totaal aantal gewandelde kilometers
- */
-const EXAMPLE_STATS = {
-	walks: "2",
-	soundworks: "12",
-	km: "9",
+/** Eén afgeronde wandeling uit Supabase (track_sessions). */
+type CompletedWalk = {
+	id: string;
+	track_id: string | null;
+	track_name: string;
+	duration_s: number | null;
+	distance_m: number | null;
+	soundwork_count: number | null;
+	finished_at: string;
 };
+
+function formatDuration(seconds: number | null) {
+	const minutes = Math.max(1, Math.round((seconds ?? 0) / 60));
+	return `± ${minutes} min.`;
+}
+
+function formatDistance(meters: number | null) {
+	const value = meters ?? 0;
+	if (value >= 1000) {
+		return `${(value / 1000).toFixed(1).replace(".", ",")} km`;
+	}
+	return `${Math.round(value)} m`;
+}
+
+function formatDate(iso: string) {
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return "";
+	const day = String(date.getDate()).padStart(2, "0");
+	const month = String(date.getMonth() + 1).padStart(2, "0");
+	return `${day}/${month}/${date.getFullYear()}`;
+}
+
+function formatKm(meters: number) {
+	const km = meters / 1000;
+	return Number.isInteger(km) ? String(km) : km.toFixed(1).replace(".", ",");
+}
 
 function PencilIcon() {
 	return (
@@ -103,6 +106,87 @@ export default function ProfilePage() {
 	const [name, setName] = useState(DEFAULT_NAME);
 	const [draftName, setDraftName] = useState(DEFAULT_NAME);
 	const [editingName, setEditingName] = useState(false);
+	const [walks, setWalks] = useState<CompletedWalk[]>([]);
+	const [descriptions, setDescriptions] = useState<Record<string, string>>(
+		{},
+	);
+	const [walksLoading, setWalksLoading] = useState(true);
+	const [walksError, setWalksError] = useState("");
+
+	useEffect(() => {
+		let active = true;
+
+		const loadWalks = async () => {
+			const userId = await getDeviceUserId();
+			const { data, error } = await supabase
+				.from("track_sessions")
+				.select(
+					"id, track_id, track_name, duration_s, distance_m, soundwork_count, finished_at",
+				)
+				.eq("user_id", userId)
+				.not("finished_at", "is", null)
+				.order("finished_at", { ascending: false });
+
+			if (!active) return;
+
+			if (error) {
+				setWalksError(error.message);
+				setWalksLoading(false);
+				return;
+			}
+
+			const sessions = (data ?? []) as CompletedWalk[];
+			setWalks(sessions);
+			setWalksError("");
+
+			const trackIds = Array.from(
+				new Set(
+					sessions
+						.map((walk) => walk.track_id)
+						.filter((id): id is string => id !== null),
+				),
+			);
+
+			if (trackIds.length > 0) {
+				const { data: trackRows } = await supabase
+					.from("tracks")
+					.select("id, description")
+					.in("id", trackIds);
+
+				if (!active) return;
+
+				const map: Record<string, string> = {};
+				for (const row of (trackRows ?? []) as {
+					id: string;
+					description: string | null;
+				}[]) {
+					if (row.description) map[row.id] = row.description;
+				}
+				setDescriptions(map);
+			}
+
+			setWalksLoading(false);
+		};
+
+		loadWalks().catch(() => {
+			if (!active) return;
+			setWalksError("Wandelingen konden niet worden geladen.");
+			setWalksLoading(false);
+		});
+
+		return () => {
+			active = false;
+		};
+	}, []);
+
+	const totalSoundworks = walks.reduce(
+		(sum, walk) => sum + (walk.soundwork_count ?? 0),
+		0,
+	);
+	const totalMeters = walks.reduce(
+		(sum, walk) => sum + (walk.distance_m ?? 0),
+		0,
+	);
 
 	useEffect(() => {
 		AsyncStorage.getItem(NAME_STORAGE_KEY)
@@ -189,48 +273,78 @@ export default function ProfilePage() {
 						</View>
 
 						<View style={styles.stats}>
-							<StatBox value={EXAMPLE_STATS.walks} label="Wandelingen" />
+							<StatBox value={String(walks.length)} label="Wandelingen" />
 							<StatBox
-								value={EXAMPLE_STATS.soundworks}
+								value={String(totalSoundworks)}
 								label="Geluidswerken"
 							/>
-							<StatBox value={EXAMPLE_STATS.km} label="km gewandeld" />
+							<StatBox value={formatKm(totalMeters)} label="km gewandeld" />
 						</View>
 					</View>
 
 					<Text style={styles.sectionTitle}>Wandelingen</Text>
 
 					<View style={styles.walkList}>
-						{EXAMPLE_WALKS.map((walk) => (
-							<Pressable
-								key={walk.id}
-								accessibilityRole="button"
-								accessibilityLabel={`Bekijk geluidswerken van ${walk.title}`}
-								style={({ pressed }) => [
-									styles.walkCard,
-									pressed && styles.pressed,
-								]}
-								onPress={() => router.push("/profileDetail")}
-							>
-								<View style={styles.walkTop}>
-									<View style={styles.walkInfo}>
-										<Text style={styles.walkTitle}>{walk.title}</Text>
-										<View style={styles.meta}>
-											<View style={styles.metaItem}>
-												<ClockSvg width={11} height={11} />
-												<Text style={styles.metaText}>{walk.minutes}</Text>
-											</View>
-											<View style={styles.metaItem}>
-												<LocationSvg width={11} height={11} />
-												<Text style={styles.metaText}>{walk.distance}</Text>
+						{walksLoading && (
+							<ActivityIndicator style={styles.walksMessage} />
+						)}
+
+						{!walksLoading && walksError !== "" && (
+							<Text style={styles.walksMessage}>{walksError}</Text>
+						)}
+
+						{!walksLoading && walksError === "" && walks.length === 0 && (
+							<Text style={styles.walksMessage}>
+								Je hebt nog geen wandelingen afgerond.
+							</Text>
+						)}
+
+						{walks.map((walk) => {
+							const description = walk.track_id
+								? descriptions[walk.track_id]
+								: undefined;
+
+							return (
+								<Pressable
+									key={walk.id}
+									accessibilityRole="button"
+									accessibilityLabel={`Bekijk geluidswerken van ${walk.track_name}`}
+									style={({ pressed }) => [
+										styles.walkCard,
+										pressed && styles.pressed,
+									]}
+									onPress={() => router.push("/profileDetail")}
+								>
+									<View style={styles.walkTop}>
+										<View style={styles.walkInfo}>
+											<Text style={styles.walkTitle}>
+												{walk.track_name}
+											</Text>
+											<View style={styles.meta}>
+												<View style={styles.metaItem}>
+													<ClockSvg width={11} height={11} />
+													<Text style={styles.metaText}>
+														{formatDuration(walk.duration_s)}
+													</Text>
+												</View>
+												<View style={styles.metaItem}>
+													<LocationSvg width={11} height={11} />
+													<Text style={styles.metaText}>
+														{formatDistance(walk.distance_m)}
+													</Text>
+												</View>
 											</View>
 										</View>
+										<Text style={styles.walkDate}>
+											{formatDate(walk.finished_at)}
+										</Text>
 									</View>
-									<Text style={styles.walkDate}>{walk.date}</Text>
-								</View>
-								<Text style={styles.walkText}>{walk.text}</Text>
-							</Pressable>
-						))}
+									{description ? (
+										<Text style={styles.walkText}>{description}</Text>
+									) : null}
+								</Pressable>
+							);
+						})}
 					</View>
 
 					<Pressable
@@ -335,10 +449,17 @@ const styles = StyleSheet.create({
 		lineHeight: 32,
 		color: "#000",
 	},
-	walkList: {
-		marginTop: 18,
-		gap: 12,
-	},
+	  walkList: {
+    marginTop: 18,
+    gap: 12,
+  },
+  walksMessage: {
+    fontFamily: "Poppins_400Regular",
+    fontSize: 13,
+    color: "#000",
+    textAlign: "center",
+    paddingVertical: 12,
+  },
 	walkCard: {
 		borderWidth: 1,
 		borderColor: "#000",

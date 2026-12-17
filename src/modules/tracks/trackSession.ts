@@ -1,6 +1,7 @@
 import { randomUUID } from "expo-crypto";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { supabase } from "../../../supabase";
+import { getDeviceUserId } from "./deviceUser";
 import type { Track } from "./types";
 
 /**
@@ -199,25 +200,29 @@ const sessionRowSaves = new Map<string, Promise<boolean>>();
 function ensureSessionRow(current: TrackSession) {
 	let pending = sessionRowSaves.get(current.id);
 	if (!pending) {
-		pending = Promise.resolve(
-			supabase.from("track_sessions").upsert(
-				{
-					id: current.id,
-					track_id: current.track.id,
-					track_name: current.track.name,
-					started_at: new Date(current.startedAt).toISOString(),
-					// NOT NULL column; the final save overwrites it with the real total.
-					soundwork_count: current.seen.length,
-				},
-				{ onConflict: "id" },
-			),
-		).then(({ error }) => {
+		pending = saveSessionRow(current).then(({ error }) => {
 			if (error) sessionRowSaves.delete(current.id); // let the next call try again
 			return error === null;
 		});
 		sessionRowSaves.set(current.id, pending);
 	}
 	return pending;
+}
+
+async function saveSessionRow(current: TrackSession) {
+	const userId = await getDeviceUserId();
+	return supabase.from("track_sessions").upsert(
+		{
+			id: current.id,
+			user_id: userId,
+			track_id: current.track.id,
+			track_name: current.track.name,
+			started_at: new Date(current.startedAt).toISOString(),
+			// NOT NULL column; the final save overwrites it with the real total.
+			soundwork_count: current.seen.length,
+		},
+		{ onConflict: "id" },
+	);
 }
 
 /**
@@ -308,9 +313,11 @@ export function dismissFinishedSession() {
 
 /** Write the finished walk. Upserts, so it is safe to run again on retry. */
 async function saveSession(finished: TrackSession) {
+	const userId = await getDeviceUserId();
 	const { error } = await supabase.from("track_sessions").upsert(
 		{
 			id: finished.id,
+			user_id: userId,
 			track_id: finished.track.id,
 			track_name: finished.track.name,
 			started_at: new Date(finished.startedAt).toISOString(),
